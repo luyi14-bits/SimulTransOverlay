@@ -4,6 +4,15 @@ Windows 实时字幕浮窗 · 1.1.0 · [MITNC-1.0](LICENSE)
 
 播放视频、直播或会议时，把扬声器或耳机中的语音转成屏幕上的字幕。程序通过 WASAPI 捕获所选输出设备的声音，在本机完成识别、翻译和显示。默认使用 CPU、Whisper tiny、自动识别原声和中文字幕，无需 API 密钥。
 
+## Windows x64 下载
+
+| 版本 | 适用场景 |
+| --- | --- |
+| [离线版 ZIP](https://github.com/luyi14-bits/SimulTransOverlay/releases/download/v1.1.0/SimulTransOverlay-1.1.0-Windows-x64-Offline.zip) | 自带识别和翻译模型，解压后首次启动也无需联网 |
+| [普通版 ZIP](https://github.com/luyi14-bits/SimulTransOverlay/releases/download/v1.1.0/SimulTransOverlay-1.1.0-Windows-x64.zip) | 初始包较小，首次使用联网按需下载模型，可切换识别模型大小 |
+
+两个版本都无需安装 Python。[发布页](https://github.com/luyi14-bits/SimulTransOverlay/releases/tag/v1.1.0)提供 SHA-256 校验文件。
+
 ## 启动
 
 **离线版**的文件名以 `-Offline.zip` 结尾。完整解压，保留 `_internal`、`models` 和 `SimulTransOverlay.exe` 在同一目录，双击 EXE 即可开始。Whisper tiny、Silero VAD 和三套翻译模型均随包提供，首次启动无需联网。详见[离线版使用说明](docs/OFFLINE.md)。

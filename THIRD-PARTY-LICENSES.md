@@ -31,14 +31,14 @@ in a binary distribution, including the native libraries loaded by Python extens
 
 - **Included with faster-whisper** — `silero_vad_v6.onnx`, copyright © 2020–present [Silero Team](https://github.com/snakers4/silero-vad/blob/master/LICENSE), MIT. This small voice-activity detector runs locally.
 - **Speech recognition** — [OpenAI Whisper](https://github.com/openai/whisper/blob/main/LICENSE), copyright © 2022 OpenAI. SYSTRAN's converted [tiny](https://huggingface.co/Systran/faster-whisper-tiny), [base](https://huggingface.co/Systran/faster-whisper-base), [small](https://huggingface.co/Systran/faster-whisper-small) and [medium](https://huggingface.co/Systran/faster-whisper-medium) model cards each identify MIT.
-- **Translation** — [Argos packages](https://github.com/argosopentech/argospm-index/blob/main/index.json) keep their original README and metadata beside the weights. The English ↔ Chinese 1.9 packages credit Jörg Tiedemann and Santhosh Thottingal, *OPUS-MT — Building open translation services for the World* (EAMT 2020), and identify the source OPUS models as [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Japanese → English 1.1 credits OPUS, Wiktionary/Wiktextract, Stanza and other sources. Its README provides no single license covering the complete package. Verify rights separately before redistributing it.
+- **Translation** — [Argos model inventory](https://community.libretranslate.com/t/model-licenses-for-argos-translate/2442) and [package index](https://github.com/argosopentech/argospm-index/blob/main/index.json). English → Chinese 1.9 and Chinese → English 1.9 are OPUS-MT models under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit to Jörg Tiedemann and Santhosh Thottingal, [OPUS-MT — Building open translation services for the World](https://aclanthology.org/2020.eamt-1.61/), EAMT 2020. Argos Open Tech lists its training work on Japanese → English 1.1 under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Its README credits OPUS, Wiktionary/Wiktextract, Stanza and other sources. We redistribute the selected inference files and original metadata without changing the weights. No Stanza weights are included.
 
 The standard edition downloads recognition and translation weights to a separate model cache.
 The offline edition includes the verified Whisper tiny and three Argos model directories
 next to the executable. Its `third-party` directory includes the original Silero VAD
 and Whisper license texts. Each Argos model's README and metadata are kept in its own
-directory alongside the original inference files. The Japanese-to-English package
-is used locally. Check rights separately before any public redistribution.
+directory alongside the original inference files. For library source code, build
+recipes and replacement instructions, see the [Windows source guide](https://github.com/luyi14-bits/SimulTransOverlay/blob/v1.1.0/docs/RELEASE-SOURCES.md) or the copy in `third-party/RELEASE-SOURCES.md`.
 The offline collector supplements installed notices with six verbatim upstream
 texts for matching versions. They cover [Qt for Python 6.10.3](https://code.qt.io/cgit/pyside/pyside-setup.git/tree/LICENSES?h=v6.10.3)
 (LGPLv3, GPLv3 and GPLv2), CTranslate2 4.9.4 (MIT), SentencePiece 0.2.3 and

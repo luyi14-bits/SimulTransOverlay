@@ -48,7 +48,7 @@
 
 脚本创建临时目录并将合成语音直接写入 WAV。只测试缓存模型时可去掉 `--cold-start`，无可用声卡时可以去掉 `--check-audio`。省略相应选项将跳过该项检查。
 
-未验证不同 Windows 机器上的部署、物理桌面的托盘与快捷键、显卡推理和独占全屏覆盖。未将二进制发布到 GitHub Releases，公开分发前仍须核对[原生运行库和编解码器条款](../THIRD-PARTY-LICENSES.md)。
+未验证不同 Windows 机器上的部署、物理桌面的托盘与快捷键、显卡推理和独占全屏覆盖。上述字节数对应开发验收包。正式发布包补充了第三方声明与源码获取说明，下载和 SHA-256 以 [GitHub Releases](https://github.com/luyi14-bits/SimulTransOverlay/releases/tag/v1.1.0) 为准。
 
 ---
 

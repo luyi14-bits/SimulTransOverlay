@@ -53,7 +53,8 @@ if ($Offline) {
 }
 Copy-Item -LiteralPath 'LICENSE','THIRD-PARTY-LICENSES.md' -Destination $bundle
 Invoke-ProjectPython scripts/collect_notices.py (Join-Path $bundle 'third-party')
-Copy-Item -LiteralPath 'scripts/third_party_notices/silero-vad-MIT.txt' -Destination (Join-Path $bundle 'third-party')
+Copy-Item -LiteralPath 'scripts/third_party_notices/silero-vad-MIT.txt','docs/RELEASE-SOURCES.md' -Destination (Join-Path $bundle 'third-party')
+Copy-Item -LiteralPath 'scripts/third_party_notices/runtime-notices' -Destination (Join-Path $bundle 'third-party') -Recurse
 if ($Offline) {
     Copy-Item -LiteralPath 'scripts/third_party_notices/whisper-MIT.txt' -Destination (Join-Path $bundle 'third-party')
 }

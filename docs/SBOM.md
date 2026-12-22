@@ -33,7 +33,7 @@
 | Silero VAD | `faster_whisper/assets/silero_vad_v6.onnx` | 随 faster-whisper 提供，Silero Team，MIT |
 | Whisper | SYSTRAN 的 tiny、base、small、medium | 按需下载，四个模型卡均标 MIT。仓库、固定修订号和文件摘要见 [ASR 清单](../src/asr_models.json) |
 | 英 → 中、中 → 英 | Argos 1.9 | 按需下载。两个 README 均注明原 OPUS 模型采用 CC BY 4.0 |
-| 日 → 英 | Argos 1.1 | 按需下载。README 列有多方来源，未声明覆盖整包的统一许可。日 → 中经英语中转 |
+| 日 → 英 | Argos 1.1 | 按需下载。[Argos 模型清单](https://community.libretranslate.com/t/model-licenses-for-argos-translate/2442)将日英 1.1 的训练工作列为 CC0，原 README 保留其他来源署名。日 → 中经英语中转 |
 
 Silero 文件实测 SHA-256 为 `4cbf549b8326f60f80f2536d9eefeb450a9abe83365a098031c89719f1be17d2`。
 普通版的 Whisper 和 Argos 权重独立缓存，默认根目录为 `%LOCALAPPDATA%\SimulTransOverlay\models`，可用 `SIMULTRANS_MODEL_DIR` 指定。Argos 的归档校验值与解包清单见[翻译模型管理模块](../src/translation_models.py)，上游 README 与 metadata.json 随模型保留。

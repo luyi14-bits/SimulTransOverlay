@@ -23,4 +23,4 @@
 
 离线版固定从程序旁的 `models` 目录读取识别和翻译模型。缺失或校验失败时不会联网补下载。用户设置和运行日志单独保存在 `%LOCALAPPDATA%\SimulTransOverlay-Offline`，与普通版分离。实时模式不保存声音和字幕。
 
-自有程序代码采用 [MITNC-1.0](LICENSE)。模型、运行库与编解码器保留各自的许可和署名，详见[第三方声明](THIRD-PARTY-LICENSES.md)和模型目录内的说明。本包用于本机离线使用，对外分发前请核实各项授权。
+自有程序代码采用 [MITNC-1.0](LICENSE)。模型、运行库与编解码器保留各自的许可和署名，详见[第三方声明](THIRD-PARTY-LICENSES.md)和模型目录内的说明。原生组件的源码和替换方法见包内 `third-party/RELEASE-SOURCES.md`。
