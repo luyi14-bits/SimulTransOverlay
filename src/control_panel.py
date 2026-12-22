@@ -1,245 +1,256 @@
-"""Control panel dialog with 5 configuration tabs.
+"""Edit a copy of the active profile. Only a successful save applies changes."""
+import copy
+import json
+import platform
+import zipfile
 
-Provides a GUI for modifying settings that would otherwise
-require manual editing of config.yaml.
-"""
-
-import logging
-import sys
-from pathlib import Path
-from typing import Any, Dict, Optional
-
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import (
-    QApplication, QDialog, QTabWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QComboBox, QSlider, QSpinBox, QCheckBox, QPushButton,
-    QWidget, QGroupBox, QFormLayout, QTextEdit, QFileDialog,
-    QMessageBox,
+from PySide6 import __version__ as qt_version
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QPushButton,
+    QSizePolicy, QSlider, QSpinBox, QTabWidget, QVBoxLayout, QWidget,
 )
 
-logger = logging.getLogger(__name__)
+from . import __version__
+from .subtitle_overlay import THEMES
+
+_MODELS = ("tiny", "base", "small", "medium")
+_LANGUAGES = {"auto": "自动识别", "ja": "日语", "en": "英语", "zh": "中文"}
+_DEVICES = {"cpu": "CPU", "auto": "自动选择", "cuda": "NVIDIA CUDA"}
+_THEME_LABELS = {
+    "dark": "夜幕", "light": "白昼", "glass": "雾灰", "blue": "冷蓝", "green": "薄荷",
+    "purple": "鸢尾", "red": "珊瑚", "orange": "琥珀", "pink": "樱粉",
+    "cyber": "荧光", "sunset": "落日", "ocean": "深海",
+}
+_STYLE = """
+QDialog, QTabWidget::pane { background: #f4f7f7; border: 0; }
+QWidget { color: #183236; font-family: "Microsoft YaHei UI"; font-size: 14px; }
+QLabel#heading { color: #12383b; font-weight: 600; font-size: 23px; }
+QLabel#hint { color: #45656a; font-size: 13px; }
+QLabel#feedback { color: #a13321; font-size: 13px; }
+QTabBar::tab { padding: 9px 14px; color: #426267; border-bottom: 2px solid #d9e5e5; }
+QTabBar::tab:selected { color: #006956; border-bottom: 2px solid #007762; font-weight: 600; }
+QTabBar::tab:hover { background: #e5efed; }
+QComboBox, QSpinBox, QPushButton { background: #ffffff; border: 1px solid #b4c9c8;
+    border-radius: 5px; min-height: 25px; padding: 4px 10px; }
+QComboBox:focus, QSpinBox:focus, QPushButton:focus { border: 2px solid #008970; }
+QComboBox QAbstractItemView { background: white; selection-background-color: #006856;
+    selection-color: white; }
+QPushButton:hover { background: #e4efed; }
+QPushButton#save { color: white; background: #006f5d; border: 1px solid #006f5d; }
+QPushButton#save:hover { background: #005748; }
+QPushButton#save:focus { border: 2px solid #073837; }
+QSlider::groove:horizontal { height: 5px; background: #bdd1d0; border-radius: 2px; }
+QSlider::sub-page:horizontal { background: #00876d; }
+QSlider::handle:horizontal { background: #006856; width: 16px; margin: -6px 0; border-radius: 8px; }
+"""
 
 
-def _get_config_path() -> Path:
-    """Get config.yaml path, PyInstaller-compatible."""
-    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
-        base = Path(sys.executable).parent
-    else:
-        base = Path(__file__).resolve().parent.parent
-    return base / "config" / "config.yaml"
+def _note(text):
+    label = QLabel(text)
+    label.setObjectName("hint")
+    label.setWordWrap(True)
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    return label
+
+
+def _combo(items, current):
+    combo = QComboBox()
+    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+    for key, name in items.items():
+        combo.addItem(name, key)
+    if current and combo.findData(current) == -1:
+        # Preserve existing custom model paths and disconnected devices.
+        combo.addItem(str(current), current)
+    combo.setCurrentIndex(max(0, combo.findData(current)))
+    return combo
 
 
 class ControlPanel(QDialog):
-    """Settings dialog with 5 configuration tabs."""
+    config_saved = Signal(dict)
 
-    config_saved = pyqtSignal()
-
-    def __init__(self, config: Optional[Dict[str, Any]] = None, parent=None):
+    def __init__(self, config=None, parent=None, *, config_path=None):
         super().__init__(parent)
-        self._config = config or {}
-        self.setWindowTitle("SimulTransOverlay — 设置")
-        self.setMinimumSize(520, 400)
-        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-
-        layout = QVBoxLayout(self)
+        self._config = copy.deepcopy(config or {})
+        self._config_path = config_path
+        self.setWindowTitle("SimulTransOverlay · 设置")
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
+        self.setMinimumSize(520, 420)
+        self.resize(550, 450)
+        self.setStyleSheet(_STYLE)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(24, 20, 24, 20)
+        outer.setSpacing(14)
+        heading = QLabel("同传设置")
+        heading.setObjectName("heading")
+        outer.addWidget(heading)
         self.tabs = QTabWidget()
-        layout.addWidget(self.tabs)
+        outer.addWidget(self.tabs, 1)
+        self.error_label = _note("")
+        self.error_label.setObjectName("feedback")
+        self.error_label.hide()
+        self._audio()
+        self._speech()
+        self._translation()
+        self._appearance()
+        self._about()
+        outer.addWidget(self.error_label)
+        outer.addWidget(_note("保存后立即更新字幕外观。音频、识别和翻译设置在下次启动时生效。"))
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        cancel = QPushButton("取消")
+        cancel.clicked.connect(self.reject)
+        self.save_button = QPushButton("保存设置")
+        self.save_button.setObjectName("save")
+        self.save_button.setDefault(True)
+        self.save_button.clicked.connect(self._save)
+        buttons.addWidget(cancel)
+        buttons.addWidget(self.save_button)
+        outer.addLayout(buttons)
 
-        self._add_audio_tab()
-        self._add_asr_tab()
-        self._add_translation_tab()
-        self._add_overlay_tab()
-        self._add_about_tab()
-
-        # Close button at bottom
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
-        close_btn = QPushButton("关闭")
-        close_btn.clicked.connect(self.accept)
-        btn_layout.addWidget(close_btn)
-        layout.addLayout(btn_layout)
-
-    # ───────── Tab 1: Audio ─────────
-    def _add_audio_tab(self):
+    def _page(self, title):
         tab = QWidget()
         form = QFormLayout(tab)
+        form.setContentsMargins(2, 19, 2, 3)
+        form.setHorizontalSpacing(22)
+        form.setVerticalSpacing(12)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.tabs.addTab(tab, title)
+        return form
 
-        device_box = QGroupBox("音频设备")
-        d_layout = QFormLayout(device_box)
-        self.device_combo = QComboBox()
+    def _audio(self):
+        from .audio_capture import list_loopback_devices
 
-        # Populate devices
+        form = self._page("音频")
+        names = {"auto": "跟随系统默认输出"}
         try:
-            from src.audio_capture import list_loopback_devices
             for dev in list_loopback_devices():
-                self.device_combo.addItem(f"[{dev['index']}] {dev['name']}", dev["index"])
+                names[dev["name"]] = dev["name"]
         except Exception:
-            self.device_combo.addItem("(无法枚举设备)")
-        d_layout.addRow("输出设备:", self.device_combo)
+            self._feedback("读取音频设备失败。请检查设备连接，关闭设置后再试。")
+        current = self._config.get("audio", {}).get("device_name") or "auto"
+        if current not in names:
+            names[current] = f"{current}（未连接）"
+        self.device_combo = _combo(names, current)
+        form.addRow("播放设备", self.device_combo)
+        form.addRow(_note("选择视频实际使用的扬声器或耳机。应用通过音频回环获取播放内容，不会打开麦克风。"))
+        if len(names) == 1:
+            form.addRow(_note("未找到可用的输出设备。连接扬声器或耳机后重新打开设置。"))
 
-        self.mic_check = QCheckBox("混入麦克风输入")
-        mic_val = self._config.get("audio", {}).get("mic_enabled", False)
-        self.mic_check.setChecked(mic_val)
-        d_layout.addRow(self.mic_check)
+    def _speech(self):
+        form = self._page("语音识别")
+        asr = self._config.get("asr", {})
+        self.lang_combo = _combo(_LANGUAGES, asr.get("language", "auto"))
+        self.model_combo = _combo({m: m for m in _MODELS}, asr.get("model", "tiny"))
+        self.device_type_combo = _combo(_DEVICES, asr.get("device", "cpu"))
+        form.addRow("原声语言", self.lang_combo)
+        form.addRow("Whisper 模型", self.model_combo)
+        form.addRow("计算设备", self.device_type_combo)
+        form.addRow(_note("语种固定时可直接指定原声语言。初次使用建议选择 tiny 和 CPU，较大的模型需要更多内存。"))
 
-        form.addRow(device_box)
-        self.tabs.addTab(tab, "音频")
+    def _translation(self):
+        form = self._page("翻译")
+        target = self._config.get("translation", {}).get("target_language", "zh")
+        if target.lower() in ("zh-cn", "zh-tw"):
+            target = "zh"
+        self.tgt_lang_combo = _combo({"zh": "中文", "en": "英语"}, target)
+        form.addRow("字幕语言", self.tgt_lang_combo)
+        form.addRow(_note("使用本地翻译模型。支持中英互译、日译中和日译英。原声与字幕语言相同时直接显示识别结果。"))
 
-    # ───────── Tab 2: ASR ─────────
-    def _add_asr_tab(self):
-        tab = QWidget()
-        form = QFormLayout(tab)
-
-        asr_cfg = self._config.get("asr", {})
-
-        self.engine_combo = QComboBox()
-        self.engine_combo.addItems(["faster-whisper", "sensevoice"])
-        self.engine_combo.setCurrentText(asr_cfg.get("engine", "faster-whisper"))
-        form.addRow("引擎:", self.engine_combo)
-
-        self.model_combo = QComboBox()
-        self.model_combo.addItems(["tiny", "base", "small", "medium", "large"])
-        self.model_combo.setCurrentText(asr_cfg.get("model", "base"))
-        form.addRow("模型大小:", self.model_combo)
-
-        self.lang_combo = QComboBox()
-        self.lang_combo.addItems(["auto (自动检测)", "ja (日本語)", "en (English)", "zh (中文)"])
-        lang = asr_cfg.get("language", "auto")
-        lang_map = {"auto": 0, "ja": 1, "en": 2, "zh": 3}
-        self.lang_combo.setCurrentIndex(lang_map.get(lang, 0))
-        form.addRow("语言:", self.lang_combo)
-
-        self.tabs.addTab(tab, "ASR")
-
-    # ───────── Tab 3: Translation ─────────
-    def _add_translation_tab(self):
-        tab = QWidget()
-        form = QFormLayout(tab)
-
-        tr_cfg = self._config.get("translation", {})
-
-        self.tr_engine_combo = QComboBox()
-        self.tr_engine_combo.addItems(["builtin (离线翻译)", "ollama (需安装)", "deepseek (需API)"])
-        eng = tr_cfg.get("engine", "builtin")
-        eng_map = {"builtin": 0, "ollama": 1, "deepseek": 2}
-        self.tr_engine_combo.setCurrentIndex(eng_map.get(eng, 0))
-        form.addRow("翻译引擎:", self.tr_engine_combo)
-
-        self.src_lang_combo = QComboBox()
-        self.src_lang_combo.addItems(["auto", "ja", "en", "zh"])
-        form.addRow("源语言:", self.src_lang_combo)
-
-        self.tgt_lang_combo = QComboBox()
-        self.tgt_lang_combo.addItems(["zh-CN", "en", "ja"])
-        form.addRow("目标语言:", self.tgt_lang_combo)
-
-        self.tabs.addTab(tab, "翻译")
-
-    # ───────── Tab 4: Overlay ─────────
-    def _add_overlay_tab(self):
-        tab = QWidget()
-        form = QFormLayout(tab)
-
-        ov_cfg = self._config.get("overlay", {})
-
-        self.theme_combo = QComboBox()
-        from src.subtitle_overlay import THEMES
-        for name in THEMES:
-            self.theme_combo.addItem(name)
-        self.theme_combo.setCurrentText(ov_cfg.get("theme", "dark"))
-        form.addRow("主题:", self.theme_combo)
-
+    def _appearance(self):
+        form = self._page("字幕")
+        settings = self._config.get("overlay", {})
+        self.theme_combo = _combo({k: _THEME_LABELS.get(k, k) for k in THEMES},
+                                  settings.get("theme", "dark"))
         self.font_spin = QSpinBox()
         self.font_spin.setRange(12, 72)
-        self.font_spin.setValue(ov_cfg.get("font_size", 24))
-        form.addRow("字体大小:", self.font_spin)
-
+        self.font_spin.setValue(settings.get("font_size", 24))
+        self.font_spin.setSuffix(" px")
+        opacity = QHBoxLayout()
         self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
         self.opacity_slider.setRange(10, 100)
-        opacity = int(ov_cfg.get("background_opacity", 0.5) * 100)
-        self.opacity_slider.setValue(opacity)
-        form.addRow("透明度:", self.opacity_slider)
-
+        percent = QLabel()
+        self.opacity_slider.valueChanged.connect(lambda value: percent.setText(f"{value}%"))
+        self.opacity_slider.setValue(round(settings.get("background_opacity", 0.5) * 100))
+        percent.setText(f"{self.opacity_slider.value()}%")
+        opacity.addWidget(self.opacity_slider)
+        opacity.addWidget(percent)
         self.history_spin = QSpinBox()
         self.history_spin.setRange(0, 5)
-        self.history_spin.setValue(ov_cfg.get("history_lines", 2))
-        form.addRow("历史行数:", self.history_spin)
+        self.history_spin.setSpecialValueText("只显示当前字幕")
+        self.history_spin.setValue(settings.get("history_lines", 2))
+        form.addRow("配色", self.theme_combo)
+        form.addRow("字号", self.font_spin)
+        form.addRow("背景不透明度", opacity)
+        form.addRow("保留历史条数", self.history_spin)
 
-        self.tabs.addTab(tab, "叠加层")
+    def _about(self):
+        form = self._page("关于")
+        form.addRow(QLabel(f"SimulTransOverlay   {__version__}   ·   MITNC-1.0"))
+        form.addRow(_note("拖动字幕上方的手柄可移动窗口。Windows 快捷键可用时，Ctrl + Shift + T 显示或隐藏字幕，Ctrl + Shift + Q 退出。"))
+        diagnostics = QPushButton("导出诊断信息")
+        diagnostics.clicked.connect(self._export_diagnostics)
+        form.addRow(diagnostics)
+        form.addRow(_note("仅包含软件版本、模型选项与语言设置，不包含日志、字幕、音频、设备名和密钥。"))
 
-    # ───────── Tab 5: About ─────────
-    def _add_about_tab(self):
-        tab = QWidget()
-        layout = QVBoxLayout(tab)
+    def get_settings(self):
+        updated = copy.deepcopy(self._config)
+        updated.setdefault("audio", {})["device_name"] = self.device_combo.currentData()
+        updated.setdefault("asr", {}).update(
+            engine="faster-whisper", model=self.model_combo.currentData(),
+            language=self.lang_combo.currentData(), device=self.device_type_combo.currentData(),
+        )
+        updated["asr"].setdefault("compute_type", "int8")
+        updated.setdefault("translation", {}).update(
+            engine="builtin", target_language=self.tgt_lang_combo.currentData(),
+        )
+        updated.setdefault("overlay", {}).update(
+            theme=self.theme_combo.currentData(), font_size=self.font_spin.value(),
+            background_opacity=self.opacity_slider.value() / 100,
+            history_lines=self.history_spin.value(),
+        )
+        return updated
 
-        info = QTextEdit()
-        info.setReadOnly(True)
-        info.setHtml("""
-        <h2>SimulTransOverlay</h2>
-        <p><b>版本：</b>v1.0.0</p>
-        <p><b>许可证：</b>AGPL v3</p>
-        <p><b>技术栈：</b>Python 3.12 + PyQt6 + faster-whisper + ctranslate2</p>
-        <p><b>存储：</b>模型文件在首次运行时自动下载到 models/ 目录</p>
-        <hr>
-        <p>零外部依赖屏幕同传翻译工具。</p>
-        <p>GitHub: <a href='https://github.com/luyi14-bits/SimulTransOverlay'>
-        github.com/luyi14-bits/SimulTransOverlay</a></p>
-        """)
-        layout.addWidget(info)
+    def _feedback(self, message):
+        self.error_label.setText(message)
+        self.error_label.show()
 
-        diag_btn = QPushButton("导出诊断信息")
-        diag_btn.clicked.connect(self._export_diagnostics)
-        layout.addWidget(diag_btn)
+    def _save(self):
+        from .config_loader import save_config
+        config = self.get_settings()
+        try:
+            save_config(config, self._config_path)
+        except (ValueError, OSError) as exc:
+            self._feedback(f"无法保存设置，请检查配置和目录权限。{exc}")
+            return
+        self.config_saved.emit(config)
+        self.accept()
 
-        self.tabs.addTab(tab, "关于")
+    def write_diagnostics(self, path):
+        """Export only enumerated settings. Never include arbitrary YAML or logs."""
+        def known(combo, allowed):
+            value = combo.currentData()
+            return value if value in allowed else "custom"
+
+        report = {
+            "version": __version__, "python": platform.python_version(), "pyside": qt_version,
+            "asr": {"language": known(self.lang_combo, _LANGUAGES),
+                    "model": known(self.model_combo, _MODELS),
+                    "device": known(self.device_type_combo, _DEVICES)},
+            "target": known(self.tgt_lang_combo, ("zh", "en")),
+        }
+        with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+            bundle.writestr("diagnostics.json", json.dumps(report, indent=2))
 
     def _export_diagnostics(self):
-        """Export logs + config as diagnostics.zip."""
         path, _ = QFileDialog.getSaveFileName(
             self, "保存诊断文件", "diagnostics.zip", "ZIP (*.zip)"
         )
         if path:
-            import zipfile
             try:
-                with zipfile.ZipFile(path, "w") as zf:
-                    # Add config
-                    config_path = _get_config_path()
-                    if config_path.exists():
-                        zf.write(config_path, "config.yaml")
-
-                    # Add log files
-                    log_dir = Path.home() / ".simultrans-overlay" / "logs"
-                    if log_dir.exists():
-                        for log_file in log_dir.glob("*.log"):
-                            zf.write(log_file, f"logs/{log_file.name}")
-
-                QMessageBox.information(self, "完成", f"诊断文件已保存到:\n{path}")
-            except Exception as e:
-                QMessageBox.warning(self, "错误", f"导出失败: {e}")
-
-    def get_settings(self) -> Dict[str, Any]:
-        """Read current widget values into a config dict."""
-        lang_map = {0: "auto", 1: "ja", 2: "en", 3: "zh"}
-        return {
-            "audio": {
-                "device_name": self.device_combo.currentText(),
-                "mic_enabled": self.mic_check.isChecked(),
-            },
-            "asr": {
-                "engine": self.engine_combo.currentText(),
-                "model": self.model_combo.currentText(),
-                "language": lang_map.get(self.lang_combo.currentIndex(), "auto"),
-            },
-            "translation": {
-                "engine": self.tr_engine_combo.currentText().split()[0],
-                "source_language": self.src_lang_combo.currentText(),
-                "target_language": self.tgt_lang_combo.currentText(),
-            },
-            "overlay": {
-                "theme": self.theme_combo.currentText(),
-                "font_size": self.font_spin.value(),
-                "background_opacity": self.opacity_slider.value() / 100,
-                "history_lines": self.history_spin.value(),
-            },
-        }
+                self.write_diagnostics(path)
+            except OSError as exc:
+                self._feedback(f"无法导出诊断文件。{exc}")
+            else:
+                self._feedback("诊断信息已导出。")

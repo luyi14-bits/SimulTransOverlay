@@ -1,5 +1,17 @@
 # Changelog
 
+## [v1.1.0] — 2026-12-22
+
+- 修复缺配置无法启动、默认播放设备选择、实际采样率处理和流式重采样。WASAPI 仅捕获输出回环。
+- 桌面端使用 PySide6，修复工作线程更新字幕、设备初始化错误被覆盖以及窗口销毁崩溃。
+- 接通本地 Silero VAD、Whisper 和 Argos 翻译。识别与翻译模型按需校验下载，默认使用 CPU，支持预装与离线模式。
+- 统一文件回放和实时处理流程，增加设备检查、离屏字幕验证、冷启动验收及 Windows 打包脚本。
+- 自有代码切换至 [MITNC-1.0](LICENSE)。第三方组件和模型保留各自条款。
+
+## 历史记录
+
+以下为旧版发布时的说明。当前支持范围、依赖和已验证项目见 [README](README.md) 与[验收记录](docs/acceptance-report.md)。
+
 ## [v1.0.0] — 2026-07-04
 ### Added
 - 零外部依赖发行版：双击即用，无需 Python/Ollama/CUDA
@@ -21,7 +33,7 @@
 - PyInstaller `sys._MEIPASS` 路径兼容性
 - 翻译引擎语言代码大小写解析
 
-## [Unreleased]
+## [早期开发记录]
 ### Added
 - Initial MVP: system audio capture → VAD → ASR → translation → overlay
 - WASAPI loopback audio capture (Windows 10/11)

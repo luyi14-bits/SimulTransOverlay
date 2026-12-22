@@ -1,136 +1,119 @@
-"""Configuration loader for SimulTransOverlay.
-
-Loads and validates settings from config.yaml with sensible defaults.
-"""
-
+"""Writable per-user settings. A fresh clone needs no local configuration."""
+from copy import deepcopy
 import os
-import sys
 from pathlib import Path
-from typing import Any, Dict, Optional
+import sys
+import tempfile
 
 import yaml
 
-
-def _get_default_config_path() -> Path:
-    """Get the default config path, compatible with PyInstaller.
-
-    When packaged as a frozen exe (PyInstaller), config is extracted
-    alongside the executable. When running from source, config is
-    relative to the project root.
-    """
-    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
-        # PyInstaller temp extraction directory
-        return Path(sys._MEIPASS) / "config" / "config.yaml"
-    else:
-        # Development: src/config_loader.py -> project root / config/config.yaml
-        return Path(__file__).resolve().parent.parent / "config" / "config.yaml"
+from .model_manager import data_dir
 
 
-# Default config path
-DEFAULT_CONFIG_PATH = _get_default_config_path()
+DEFAULT_CONFIG_PATH = data_dir() / "config.yaml"
+DEFAULTS = {
+    "audio": {"device_name": "auto"},
+    "vad": {"silence_threshold": 0.5},
+    "asr": {"engine": "faster-whisper", "model": "tiny", "language": "auto",
+            "device": "cpu", "compute_type": "int8"},
+    "translation": {"engine": "builtin", "target_language": "zh"},
+    "overlay": {"theme": "dark", "font_size": 24, "font_color": "#FFFFFF",
+                "background_color": "#000000", "background_opacity": 0.65,
+                "history_lines": 2, "window_width": 760, "window_height": 155},
+}
 
 
-def load_config(config_path: Optional[Path] = None) -> Dict[str, Any]:
-    """Load configuration from YAML file.
-
-    Args:
-        config_path: Path to config file. Defaults to config/config.yaml.
-
-    Returns:
-        Configuration dictionary with all settings.
-
-    Raises:
-        FileNotFoundError: If config file doesn't exist at the given path.
-    """
-    path = config_path or DEFAULT_CONFIG_PATH
-
-    if not path.exists():
-        raise FileNotFoundError(f"Config file not found: {path}")
-
-    with open(path, "r", encoding="utf-8") as f:
-        config = yaml.safe_load(f)
-
-    # Validate required sections
-    _validate_config(config)
-
+def _normalize(data):
+    if not isinstance(data, dict):
+        raise ValueError("设置必须是 YAML 映射")
+    config = deepcopy(DEFAULTS)
+    for section, defaults in config.items():
+        user = data.get(section, {})
+        if not isinstance(user, dict):
+            raise ValueError(f"无效设置项 {section}")
+        # Do not carry credentials or legacy cloud-provider keys into a new file.
+        defaults.update({key: user[key] for key in defaults.keys() & user.keys()})
+    device_name = config["audio"]["device_name"]
+    if device_name is None or device_name == "":
+        config["audio"]["device_name"] = "auto"
+    elif not isinstance(device_name, str):
+        raise ValueError("播放设备应为设备名称或 auto")
+    asr = config["asr"]
+    if asr["engine"] != "faster-whisper":
+        raise ValueError("桌面版语音识别引擎请选择 faster-whisper")
+    if asr["compute_type"] not in ("auto", "float16", "int8", "float32", "int8_float16", "int8_float32"):
+        raise ValueError("无法识别语音模型精度设置")
+    if asr["model"] not in ("tiny", "base", "small", "medium"):
+        raise ValueError("语音模型请选择 tiny、base、small 或 medium")
+    if asr["device"] not in ("auto", "cpu", "cuda"):
+        raise ValueError("设备请选择 auto、cpu 或 cuda")
+    if asr["language"] not in ("auto", "zh", "en", "ja"):
+        raise ValueError("源语言请选择 auto、zh、en 或 ja")
+    translation = config["translation"]
+    translation["engine"] = "builtin"
+    target = translation["target_language"]
+    if isinstance(target, str) and target.lower() in ("zh-cn", "zh-tw"):
+        translation["target_language"] = "zh"
+    if translation["target_language"] not in ("en", "zh"):
+        raise ValueError("目标语言请选择 zh 或 en")
+    threshold = config["vad"]["silence_threshold"]
+    if type(threshold) not in (int, float) or not 0 < threshold <= 30:
+        raise ValueError("停顿分段时长应大于 0 秒，最多 30 秒")
+    overlay = config["overlay"]
+    for key, low, high in (("font_size", 12, 72), ("history_lines", 0, 5),
+                           ("window_width", 240, 7680), ("window_height", 60, 2160)):
+        if type(overlay[key]) is not int or not low <= overlay[key] <= high:
+            raise ValueError(f"字幕设置 {key} 需要 {low} 到 {high} 的整数")
+    opacity = overlay["background_opacity"]
+    if type(opacity) not in (int, float) or not 0.1 <= opacity <= 1:
+        raise ValueError("字幕透明度应在 0.1 到 1 之间")
+    if not isinstance(overlay["theme"], str):
+        raise ValueError("字幕主题应为名称")
     return config
 
 
-def _validate_config(config: Dict[str, Any]) -> None:
-    """Validate that required config sections exist.
-
-    Args:
-        config: Parsed configuration dictionary.
-
-    Raises:
-        ValueError: If required sections are missing.
-    """
-    required_sections = ["audio", "vad", "asr", "translation", "overlay"]
-    for section in required_sections:
-        if section not in config:
-            raise ValueError(f"Missing required config section: {section}")
+def load_config(config_path=None):
+    path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
+    if config_path is None and not path.exists():
+        legacy = Path(__file__).resolve().parents[1] / "config" / "config.yaml"
+        if getattr(sys, "frozen", False) or not legacy.is_file():
+            return deepcopy(DEFAULTS)
+        path = legacy
+    parsed = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+    return _normalize({} if parsed is None else parsed)
 
 
-def get_audio_config(config: Dict[str, Any]) -> Dict[str, Any]:
-    """Get audio capture settings with defaults."""
-    return config.get("audio", {
-        "sample_rate": 48000,
-        "channels": 2,
-        "blocksize": 1536,
-        "device_name": "auto",
-        "mic_enabled": False,
-        "mic_ratio": 0.3,
-    })
+def save_config(config, config_path=None):
+    data = _normalize(config)
+    path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf8", dir=path.parent, delete=False) as out:
+            tmp = Path(out.name)
+            yaml.safe_dump(data, out, allow_unicode=True, sort_keys=False)
+        os.replace(tmp, path)
+    finally:
+        if tmp:
+            tmp.unlink(missing_ok=True)
+    return path
 
 
-def get_vad_config(config: Dict[str, Any]) -> Dict[str, Any]:
-    """Get VAD settings with defaults."""
-    return config.get("vad", {
-        "sample_rate": 16000,
-        "silence_threshold": 0.5,
-        "chunk_size": 512,
-    })
+def get_audio_config(config):
+    return {**DEFAULTS["audio"], **config.get("audio", {})}
 
 
-def get_asr_config(config: Dict[str, Any]) -> Dict[str, Any]:
-    """Get ASR engine settings with defaults."""
-    return config.get("asr", {
-        "engine": "faster-whisper",
-        "model": "base",
-        "language": "auto",
-        "device": "auto",
-        "compute_type": "auto",
-    })
+def get_vad_config(config):
+    return {**DEFAULTS["vad"], **config.get("vad", {})}
 
 
-def get_translation_config(config: Dict[str, Any]) -> Dict[str, Any]:
-    """Get translation settings with defaults."""
-    return config.get("translation", {
-        "engine": "ollama",
-        "ollama": {
-            "base_url": "http://localhost:11434",
-            "model": "qwen2.5:3b",
-            "context_window": 5,
-        },
-        "deepseek": {
-            "api_base": "https://api.deepseek.com/v1",
-            "api_key": "",
-            "model": "deepseek-chat",
-            "stream": True,
-        },
-        "target_language": "zh-CN",
-    })
+def get_asr_config(config):
+    return {**DEFAULTS["asr"], **config.get("asr", {})}
 
 
-def get_overlay_config(config: Dict[str, Any]) -> Dict[str, Any]:
-    """Get overlay window settings with defaults."""
-    return config.get("overlay", {
-        "theme": "dark",
-        "font_size": 24,
-        "font_color": "#FFFFFF",
-        "background_color": "#000000",
-        "background_opacity": 0.5,
-        "history_lines": 2,
-        "window_width": 600,
-        "window_height": 100,
-    })
+def get_translation_config(config):
+    return {**DEFAULTS["translation"], **config.get("translation", {})}
+
+
+def get_overlay_config(config):
+    return {**DEFAULTS["overlay"], **config.get("overlay", {})}

@@ -1,164 +1,61 @@
-<div align="center">
-
 # SimulTransOverlay
 
-**Real-time screen subtitle translation overlay for Windows**
+Windows 实时字幕浮窗 · 1.1.0 · [MITNC-1.0](LICENSE)
 
-[![license](https://img.shields.io/badge/license-AGPL%20v3-blue.svg)](LICENSE)
-[![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue.svg)]()
-[![python](https://img.shields.io/badge/Python-3.10%2B-yellow.svg)]()
-[![version](https://img.shields.io/badge/version-v1.0.0-green.svg)](CHANGELOG.md)
-[![tests](https://img.shields.io/badge/tests-80%20passed%20(99%25)-brightgreen.svg)]()
-[![security](https://img.shields.io/badge/security-SBOM%20audited-success.svg)](docs/SBOM.md)
+播放视频、直播或会议时，把扬声器或耳机中的语音转成屏幕上的字幕。程序通过 WASAPI 捕获所选输出设备的声音，在本机完成识别、翻译和显示。默认使用 CPU、Whisper tiny、自动识别原声和中文字幕，无需 API 密钥。
 
-</div>
+## 启动
 
-Real-time system audio capture, local ASR, embedded offline translation, and semi-transparent overlay subtitles -- zero external dependencies, double-click to run.
+**已有 Windows 运行包**时，先完整解压 ZIP，保留同目录的 `_internal` 文件夹，双击 `SimulTransOverlay.exe`。在播放器里开始播放有对白的内容。首次使用需要联网获取模型，进度在字幕区显示。
 
----
+**从仓库运行**时，在 Windows x64 安装 64 位 CPython 3.12，然后在项目根目录打开 PowerShell。
 
-## Features
-
-- **System Audio Capture** -- WASAPI Loopback captures audio from any application (video / live / meeting)
-- **Real-time ASR** -- faster-whisper / SenseVoice engines with GPU acceleration or CPU fallback
-- **Embedded Offline Translation** -- ctranslate2 + OPUS-MT, no network or Ollama required
-- **Semi-transparent Overlay** -- always-on-top, mouse pass-through, draggable, 12 themes
-- **Async Pipeline** -- 4-stage thread isolation (audio -> VAD -> ASR -> UI), no UI freezes
-- **Memory Safety** -- watermark monitoring + auto GC + hot unload/load models (5 min idle release)
-- **Structured Logging** -- crash diagnostics export for troubleshooting
-- **Zero-dependency EXE** -- single-directory packaging, auto-downloads models on first run
-
-## Quick Start
-
-### EXE Users (Recommended)
-
-1. Download `SimulTransOverlay-v1.0.zip` from [Releases](https://github.com/luyi14-bits/SimulTransOverlay/releases)
-2. Extract to any directory
-3. Double-click `SimulTransOverlay.exe`
-4. First run auto-downloads ASR model (~1GB, one-time only)
-5. Play a foreign-language video -- the overlay shows real-time translated subtitles
-
-> Translation models (OPUS-MT) auto-download on first translation.
-
-### From Source (Developers)
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/luyi14-bits/SimulTransOverlay.git
-cd SimulTransOverlay
-
-# 2. Create virtual environment and install dependencies
-python -m venv .venv
-.venv\Scripts\activate      # Windows PowerShell
-pip install -r requirements.txt
-
-# 3. Run
-python main.py
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
 ```
 
-## Screenshots
+首次启动不需要创建配置文件。默认 tiny 识别模型约 78 MB，首次英译中另需约 71 MB。日语转中文通过英语中转，还需下载约 117 MB 的日英模型。模型准备完成后可离线使用。模型来源和署名见[第三方声明](THIRD-PARTY-LICENSES.md)。
 
-> Screenshots will be added after the project exits beta.
+## 使用方法
 
-## System Requirements
+- 拖动字幕上方的手柄移动窗口。字幕内容区域允许鼠标穿透，手柄上的“设置”和“×”可操作。
+- 识别语种不稳定时，在“设置 → 语音识别”中指定英语、日语或中文。较大的模型通常更耗时。建议先用 tiny 和 CPU 验证。
+- 字幕支持中英互译、日译英、日译中。同语种直接显示识别文字。无法翻译时，实时浮窗以“【原文】”标出识别结果。短句、背景音乐和不同口音都可能造成误识别或误译。
+- 字号、主题、背景不透明度和历史条数保存后立即生效。切换播放设备、语种或模型后请重启应用。设备默认选择程序启动时的系统输出，应用不采集麦克风。
+- Windows 快捷键可用时，`Ctrl + Shift + T` 显示或隐藏字幕，`Ctrl + Shift + Q` 退出。也可以使用系统托盘菜单。隐藏窗口时音频处理仍会继续，需要停止时请退出。
 
-| Component | Minimum | Recommended |
-|-----------|---------|-------------|
-| **OS** | Windows 10 21H2+ | Windows 11 |
-| **GPU** | -- | NVIDIA (CUDA) |
-| **CPU** | Intel/AMD x86_64 | Intel i5+ / AMD Ryzen 5+ |
-| **RAM** | 8 GB | 16 GB |
-| **Storage** | 5 GB (model files) | SSD recommended |
+## 首次安装和排障
 
-## Tech Stack
+模型缓存在 `%LOCALAPPDATA%\SimulTransOverlay\models`。个人配置写入同级的 `config.yaml`，轮转日志放在 `logs`。可以用 `SIMULTRANS_MODEL_DIR` 指定模型根目录。若旧配置无法读取，先备份再移走该配置，重启即可使用默认值。
 
-| Category | Technology |
-|----------|------------|
-| Audio Capture | WASAPI Loopback (pycaw + sounddevice) |
-| Voice Activity Detection | Silero VAD |
-| ASR Engine | faster-whisper / SenseVoice |
-| Translation | ctranslate2 + OPUS-MT (offline, embedded) |
-| UI Framework | PyQt6 |
-| Overlay | Always-on-top, frameless, transparent |
+在项目根目录运行下列命令。第一条查看播放设备，第二条仅统计回环帧数。没有收到音频帧时，确认播放器和字幕应用使用同一输出设备，并在有声音时再测。设备断开或更换后请重启。
 
-## Architecture
-
-```
-System Audio (WASAPI 32ms)
-    │  Audio Capture
-    ▼
-Audio Resampling (48kHz -> 16kHz mono)
-    ▼
-Silero VAD (Voice Activity Detection + Segmentation)
-    ▼
-faster-whisper / SenseVoice (ASR Transcription)
-    ▼
-ctranslate2 + OPUS-MT (Offline Translation)
-    ▼
-PyQt6 Semi-transparent Overlay (Display Subtitles)
+```powershell
+.\.venv\Scripts\python.exe main.py --list-devices
+.\.venv\Scripts\python.exe main.py --check-audio
+.\.venv\Scripts\python.exe main.py --prepare en
+.\.venv\Scripts\python.exe main.py --offline --input .\sample.wav --verify-overlay --report .\result.json
 ```
 
-## Project Structure
+`--prepare en` 会预装当前识别模型及英语到当前目标语言所需的模型。可将 `en` 换为 `ja` 或 `zh`。若下载失败，检查 Hugging Face 及 Argos 的网络连接、磁盘空间和系统时间，再重试。`--offline` 或 `SIMULTRANS_OFFLINE=1` 禁止下载，缺失或校验失败会报错。
 
-```
-SimulTransOverlay/
-├── main.py                      # Application entry point
-├── src/                         # Core source code
-│   ├── __init__.py
-│   ├── audio_capture.py         # WASAPI audio loopback capture
-│   ├── resample.py              # Audio resampling (48kHz -> 16kHz)
-│   ├── vad_processor.py         # Silero VAD voice activity detection
-│   ├── asr_engine.py            # ASR engine abstract base class
-│   ├── asr_whisper.py           # faster-whisper backend
-│   ├── asr_sensevoice.py        # SenseVoice backend
-│   ├── translator.py            # Offline translation (ctranslate2 + OPUS-MT)
-│   ├── translator_legacy.py    # Ollama/DeepSeek fallback (optional)
-│   ├── subtitle_overlay.py      # PyQt6 semi-transparent overlay
-│   ├── config_loader.py        # Configuration loading & management
-│   ├── model_manager.py        # Model download manager
-│   └── pipeline.py             # Async pipeline orchestrator
-├── config/
-│   └── config.yaml             # Default configuration
-├── tests/                       # Automated tests (80 tests, 99% pass)
-│   ├── conftest.py
-│   ├── test_audio_capture.py
-│   ├── test_resample.py
-│   ├── test_vad.py
-│   ├── test_asr_engine.py
-│   ├── test_translator.py
-│   ├── test_overlay.py
-│   └── test_pipeline.py
-├── docs/                        # Documentation
-│   └── SBOM.md                 # Software Bill of Materials
-├── requirements.txt            # Python dependencies
-├── .github/                     # GitHub community templates
-├── CHANGELOG.md                 # Release history
-├── PIPELINE_KANBAN.md           # Product pipeline kanban
-└── LICENSE                      # AGPL v3
+`--input` 需要替换为自己的本地媒体文件。`--verify-overlay` 会在后台检查 Qt 字幕内容。运行包同样接受这些参数，使用 `--report` 保存 JSON 结果。**文件回放报告包含原文及译文**，分享前请检查。日常实时模式不会把原始声音和字幕写进日志。设置页的“导出诊断信息”只导出软件版本和有限的模型与语言选项。
+
+## 构建与验收
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest -q tests
+.\build_release.ps1
+.\.venv\Scripts\python.exe scripts\verify_release.py .\dist\SimulTransOverlay-1.1.0-Windows-x64.zip --cold-start --check-audio
 ```
 
-## Roadmap
+构建脚本生成完整目录、ZIP 和 SHA-256 文件。验收脚本需要 Windows SAPI 英语语音，直接将合成语音写入临时 WAV，无需扬声器播放。`--cold-start` 使用临时空缓存下载模型，随后离线验证。`--check-audio` 另行检查输出设备。需要运行真实模型的 pytest 用例时，先准备模型，再把 `SIMULTRANS_TEST_WAV` 指向清晰、简短的英语语音样本。未准备相应资源时相关用例会跳过。
 
-| Phase | Feature | Status |
-|-------|---------|--------|
-| v1.0.0 | Async pipeline + embedded translation + offline observability | Done |
-| Future | TTS voice read-aloud | Planned |
-| Future | Control panel UI (5 tabs) | Planned |
-| Future | Global hotkey (Ctrl+Shift+T) | Planned |
-| Future | macOS / Linux port | Planned |
+[测试记录](docs/acceptance-report.md) · [项目状态](PIPELINE_KANBAN.md) · [依赖清单](docs/SBOM.md) · [更新记录](CHANGELOG.md)
 
-See [PIPELINE_KANBAN.md](PIPELINE_KANBAN.md) for full status.
+## 许可
 
-## Contributing
-
-Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'feat: add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## License
-
-This project is licensed under the [GNU AGPL v3 License](LICENSE) -- see the LICENSE file for details.
+项目自有代码采用 [MITNC-1.0](LICENSE)（`LicenseRef-MITNC-1.0`），包含针对特定主体的使用限制。第三方组件、编解码器和模型各自保留原许可。对外分发运行包前请核对[第三方声明及二进制分发注意事项](THIRD-PARTY-LICENSES.md)。

@@ -1,0 +1,59 @@
+[
+  {
+    "packages": [
+      "pyside6-essentials",
+      "shiboken6"
+    ],
+    "version": "6.10.3",
+    "file": "qt-for-python-6.10.3-LGPL-3.0-only.txt",
+    "url": "https://code.qt.io/cgit/pyside/pyside-setup.git/plain/LICENSES/LGPL-3.0-only.txt?h=v6.10.3",
+    "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"
+  },
+  {
+    "packages": [
+      "pyside6-essentials",
+      "shiboken6"
+    ],
+    "version": "6.10.3",
+    "file": "qt-for-python-6.10.3-GPL-3.0-only.txt",
+    "url": "https://code.qt.io/cgit/pyside/pyside-setup.git/plain/LICENSES/GPL-3.0-only.txt?h=v6.10.3",
+    "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+  },
+  {
+    "packages": [
+      "pyside6-essentials",
+      "shiboken6"
+    ],
+    "version": "6.10.3",
+    "file": "qt-for-python-6.10.3-GPL-2.0-only.txt",
+    "url": "https://code.qt.io/cgit/pyside/pyside-setup.git/plain/LICENSES/GPL-2.0-only.txt?h=v6.10.3",
+    "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+  },
+  {
+    "packages": [
+      "ctranslate2"
+    ],
+    "version": "4.9.4",
+    "file": "ctranslate2-4.9.4-MIT.txt",
+    "url": "https://raw.githubusercontent.com/OpenNMT/CTranslate2/v4.9.4/LICENSE",
+    "sha256": "54aa79d9fe3c09e67a16dcd95b9e88676405a6ec174efda31036983cf7672ecb"
+  },
+  {
+    "packages": [
+      "sentencepiece"
+    ],
+    "version": "0.2.3",
+    "file": "sentencepiece-0.2.3-Apache-2.0.txt",
+    "url": "https://raw.githubusercontent.com/google/sentencepiece/v0.2.3/LICENSE",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  {
+    "packages": [
+      "tokenizers"
+    ],
+    "version": "0.23.3",
+    "file": "tokenizers-0.23.3-Apache-2.0.txt",
+    "url": "https://raw.githubusercontent.com/huggingface/tokenizers/v0.23.3/LICENSE",
+    "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  }
+]

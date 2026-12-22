@@ -1,30 +1,15 @@
-# GUI
-PyQt6>=6.5.0
-
-# Audio capture & processing
-sounddevice>=0.4.6
-soundfile>=0.12.1
-numpy>=1.24.0
-
-# VAD
-silero-vad>=4.0.0
-
-# ASR - faster-whisper (CTranslate2)
-faster-whisper>=1.0.0
-
-# PyTorch (CUDA 12.1) - uncomment for GPU
---find-links https://download.pytorch.org/whl/cu121
-torch>=2.1.0
-torchaudio>=2.1.0
-
-# Config
-pyyaml>=6.0
-
-# HTTP
-httpx>=0.25.0
-requests>=2.31.0
-huggingface_hub>=0.20.0
-
-# Testing
-pytest>=7.4.0
-pytest-cov>=4.1.0
+# Tested on Windows x64 / CPython 3.12. Keep native combinations reproducible.
+PySide6-Essentials==6.10.3
+PyAudioWPatch==0.2.12.9
+numpy==2.2.6
+av==16.1.0
+faster-whisper==1.2.1
+onnxruntime==1.22.1
+ctranslate2==4.9.4
+huggingface-hub==0.36.2
+sentencepiece==0.2.3
+tokenizers==0.23.3
+PyYAML>=6,<7
+requests>=2.32,<3
+psutil>=5.9,<8
+httpx>=0.27,<1

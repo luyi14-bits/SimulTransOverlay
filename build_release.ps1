@@ -1,86 +1,45 @@
-# Build Release Script for SimulTransOverlay
-# Builds a onedir distribution using SimulTransOverlay.spec
-# Models are NOT bundled — they download on first run via ModelManager.
-
-$ErrorActionPreference = "Stop"
-
-# Configuration
-$ProjectRoot = Split-Path -Parent $PSScriptRoot
-$OutputDir = Join-Path $ProjectRoot "dist"
-$AppName = "SimulTransOverlay"
-
-Write-Host "=== SimulTransOverlay Build Script (onedir) ===" -ForegroundColor Cyan
-Write-Host ""
-
-# Stage 0: Environment check
-Write-Host "[Stage 0] Environment check..." -ForegroundColor Yellow
-$PythonVersion = python --version 2>&1
-Write-Host "  $PythonVersion"
-
-try {
-    python -m PyInstaller --version 2>&1 | Out-Null
-    Write-Host "  PyInstaller: OK" -ForegroundColor Green
-} catch {
-    Write-Host "  Installing PyInstaller..." -ForegroundColor Yellow
-    python -m pip install pyinstaller --quiet
+[CmdletBinding()]
+param(
+    [string]$Python = (Join-Path $PSScriptRoot '.venv\Scripts\python.exe'),
+    [switch]$SkipZip
+)
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath $PSScriptRoot
+$env:PYTHONUTF8 = '1'
+function Invoke-ProjectPython {
+    & $Python @args
+    if ($LASTEXITCODE -ne 0) { throw "Python failed with exit code $LASTEXITCODE" }
 }
-
-# Stage 1: Clean old builds
-Write-Host "[Stage 1] Cleaning old builds..." -ForegroundColor Yellow
-if (Test-Path $OutputDir) {
-    Remove-Item -Path $OutputDir -Recurse -Force
-    Write-Host "  Removed old dist/" -ForegroundColor Green
+Invoke-ProjectPython -m pip check
+$qt = Invoke-ProjectPython -c "import pathlib, PySide6; print(pathlib.Path(PySide6.__file__).parent)"
+$version = Invoke-ProjectPython -c "import src; print(src.__version__)"
+$bundle = Join-Path $PSScriptRoot 'dist\SimulTransOverlay'
+$flags = @(
+    '--clean', '--noconfirm', '--onedir', '--windowed', '--noupx',
+    '--name', 'SimulTransOverlay',
+    '--add-data', 'src/asr_models.json:src',
+    '--collect-data', 'faster_whisper',
+    '--collect-binaries', 'ctranslate2',
+    '--collect-binaries', 'onnxruntime',
+    '--collect-all', 'pyaudiowpatch',
+    '--exclude-module', 'torch', '--exclude-module', 'torchaudio',
+    '--exclude-module', 'transformers', '--exclude-module', 'tensorflow',
+    '--exclude-module', 'onnxruntime.quantization', '--exclude-module', 'onnxruntime.transformers',
+    '--exclude-module', 'funasr', '--exclude-module', 'pytest'
+)
+foreach ($dll in 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+    $flags += @('--add-binary', ((Join-Path $qt $dll) + ':.'))
 }
-$BuildDir = Join-Path $ProjectRoot "build"
-if (Test-Path $BuildDir) {
-    Remove-Item -Path $BuildDir -Recurse -Force
-    Write-Host "  Removed old build/" -ForegroundColor Green
+# Some embedded CPython distributions read a supplemental public certificate
+# distrust list beside ssl.py. Preserve that runtime policy in frozen builds.
+$denyList = Invoke-ProjectPython -c "import ssl, pathlib; print(pathlib.Path(ssl.__file__).with_name('codex-rejected-cas.pem'))"
+if (Test-Path -LiteralPath $denyList -PathType Leaf) {
+    $flags += @('--add-data', ($denyList + ':.'))
 }
-
-# Stage 2: Build using spec file (onedir + precise control)
-Write-Host "[Stage 2] Building with spec file..." -ForegroundColor Yellow
-Set-Location $ProjectRoot
-
-python -m PyInstaller SimulTransOverlay.spec 2>&1
-
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "[ERROR] Build failed!" -ForegroundColor Red
-    exit 1
+Invoke-ProjectPython -m PyInstaller @flags main.py
+Copy-Item -LiteralPath 'LICENSE','README.md','THIRD-PARTY-LICENSES.md' -Destination $bundle
+Invoke-ProjectPython scripts/collect_notices.py (Join-Path $bundle 'third-party')
+if (-not $SkipZip) {
+    Invoke-ProjectPython scripts/package_release.py $bundle $version
 }
-Write-Host "  Build: OK" -ForegroundColor Green
-
-# Stage 3: Verify output
-Write-Host "[Stage 3] Verifying output..." -ForegroundColor Yellow
-$ExePath = Join-Path $OutputDir "$AppName" "$AppName.exe"
-if (Test-Path $ExePath) {
-    $dirSize = (Get-ChildItem -Path (Join-Path $OutputDir $AppName) -Recurse | Measure-Object -Property Length -Sum).Sum / 1MB
-    Write-Host "  $AppName.exe created" -ForegroundColor Green
-    Write-Host "  Total directory size: $([math]::Round($dirSize, 1)) MB" -ForegroundColor Green
-} else {
-    Write-Host "[ERROR] Executable not found at $ExePath!" -ForegroundColor Red
-    exit 1
-}
-
-# Stage 4: Security check
-Write-Host "[Stage 4] Security check..." -ForegroundColor Yellow
-$sensitivePatterns = @("*.pdb", "*.env", "*.db", "*.sqlite", "*.instance")
-$issues = 0
-foreach ($pattern in $sensitivePatterns) {
-    $found = Get-ChildItem -Path $OutputDir -Recurse -Filter $pattern -ErrorAction SilentlyContinue
-    if ($found) {
-        Write-Host "  [WARN] Found sensitive file: $($found.FullName)" -ForegroundColor Red
-        $issues++
-    }
-}
-
-if ($issues -gt 0) {
-    Write-Host "[WARN] $issues sensitive file(s) found in output" -ForegroundColor Yellow
-} else {
-    Write-Host "  No sensitive files: OK" -ForegroundColor Green
-}
-
-Write-Host ""
-Write-Host "=== Build Complete ===" -ForegroundColor Cyan
-Write-Host "  Output: $ExePath"
-Write-Host "  Size: $([math]::Round($dirSize, 1)) MB"
-Write-Host "  Note: Models NOT bundled. First run auto-downloads from HuggingFace."
+Write-Host "Ready: $bundle\SimulTransOverlay.exe"

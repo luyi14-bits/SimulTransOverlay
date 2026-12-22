@@ -70,7 +70,8 @@ class TestPipelineWorker:
         in_q.put(3)
         time.sleep(0.3)
         w.stop()
-        assert True  # 没崩溃
+        assert not w.is_running and w.exception is None
+        assert out_q.get_nowait() == 3 and w.dropped == 3
 
 
 class TestMemoryMonitor:
@@ -154,8 +155,8 @@ class TestPipelineE2E:
         for _ in range(100):
             w = NopWorker("nop", q)
             w.start()
-            w.stop()
-        assert True
+            assert w.stop(timeout=1)
+            assert not w.is_running
 
     def test_thread_count_bounded(self):
         """工作线程数量有限"""

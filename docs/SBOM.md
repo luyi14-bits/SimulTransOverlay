@@ -1,37 +1,62 @@
-# Software Bill of Materials (SBOM) — SimulTransOverlay
+# SimulTransOverlay 1.1.0 软件物料清单
 
-> 生成日期：2026-07-04 | 许可证：AGPL v3
+本清单记录 Windows x64、CPython 3.12.16 环境中的实测版本。项目自有代码采用 [MITNC-1.0](../LICENSE)（`LicenseRef-MITNC-1.0`），第三方代码、原生库和模型各自沿用上游条款。具体来源与署名见[第三方声明](../THIRD-PARTY-LICENSES.md)。
 
 ## 运行时依赖
 
-| 包名 | 版本 | 许可证 | 兼容 AGPL |
-|------|------|--------|-----------|
-| PyQt6 | 6.11.0 | GPL v3 | ✅ GPL v3 兼容 AGPL v3 |
-| PyQt6-Qt6 | 6.11.1 | GPL v3 / LGPL | ✅ |
-| torch | 2.12.1 | BSD | ✅ |
-| torchaudio | 2.11.0 | BSD | ✅ |
-| faster-whisper | 1.2.1 | MIT | ✅ |
-| ctranslate2 | 4.8.1 | MIT | ✅ |
-| sentencepiece | 0.2.1 | Apache 2.0 | ✅ |
-| numpy | 2.5.0 | BSD | ✅ |
-| sounddevice | — | MIT | ✅ |
-| soundfile | — | BSD | ✅ |
-| httpx | 0.28.1 | BSD | ✅ |
-| PyYAML | — | MIT | ✅ |
-| psutil | — | BSD | ✅ |
-| transformers | 5.13.0 | Apache 2.0 | ✅ |
+版本来自本机安装元数据。[运行时依赖文件](../requirements.txt)对部分包允许版本范围，其他构建应读取对应的 `inventory.json`。
 
-## 模型资产（首次运行时自动下载）
+| 组件 | 实测版本 | 上游许可 | 用途 |
+| --- | --- | --- | --- |
+| CPython | 3.12.16 | PSF 及随附声明 | 解释器 |
+| PySide6-Essentials、shiboken6 | 6.10.3 | LGPL-3.0-only 或 GPL-2.0-only 或 GPL-3.0-only | Qt 桌面界面和绑定 |
+| PyAudioWPatch | 0.2.12.9 | Apache-2.0，另含 PyAudio 和 PortAudio 声明 | WASAPI 回环 |
+| NumPy | 2.2.6 | BSD-3-Clause，另含 OpenBLAS 等声明 | 音频数组 |
+| av（PyAV） | 16.1.0 | BSD-3-Clause，FFmpeg 及编解码器单独核对 | 音频处理 |
+| faster-whisper | 1.2.1 | MIT | Whisper 识别和 Silero VAD 资源 |
+| onnxruntime | 1.22.1 | MIT，另附 ThirdPartyNotices.txt | 语音活动检测 |
+| ctranslate2 | 4.9.4 | MIT | 识别和翻译推理 |
+| huggingface-hub | 0.36.2 | Apache-2.0 | 识别模型获取 |
+| tokenizers | 0.23.3 | Apache-2.0 | Whisper 分词 |
+| sentencepiece | 0.2.3 | Apache-2.0 | 翻译分词 |
+| PyYAML | 6.0.5 | MIT | 配置解析 |
+| requests | 2.34.2 | Apache-2.0 | 模型下载 |
+| psutil | 7.2.2 | BSD-3-Clause | 资源监控 |
+| httpx | 0.29.0 | BSD-3-Clause | HTTP 客户端 |
 
-| 模型 | 来源 | 许可证 | 用途 |
-|------|------|--------|------|
-| faster-whisper base | HuggingFace | MIT (OpenAI Whisper) | ASR 语音识别 |
-| opus-mt-ja-zh | Helsinki-NLP | CC-BY-4.0 | 日→中翻译 |
-| opus-mt-ja-en | Helsinki-NLP | CC-BY-4.0 | 日→英翻译 |
-| opus-mt-en-zh | Helsinki-NLP | CC-BY-4.0 | 英→中翻译 |
-| opus-mt-zh-en | Helsinki-NLP | CC-BY-4.0 | 中→英翻译 |
+[构建依赖](../requirements-dev.txt)中的 PyInstaller 6.22.3 使用 GPL-2.0-or-later，启动器附带打包例外。pytest 等测试工具不属于应用运行依赖。
 
-## 许可证声明
+## 模型和缓存
 
-SimulTransOverlay 使用 AGPL v3 协议发布。所有第三方依赖的许可证均兼容 AGPL v3 分发。
-PyQt6 使用 GPL v3 协议，与 AGPL v3 兼容。模型资产使用 CC-BY-4.0 协议。
+| 资产 | 来源与版本 | 获取方式和许可 |
+| --- | --- | --- |
+| Silero VAD | `faster_whisper/assets/silero_vad_v6.onnx` | 随 faster-whisper 提供，Silero Team，MIT |
+| Whisper | SYSTRAN 的 tiny、base、small、medium | 按需下载，四个模型卡均标 MIT。仓库、固定修订号和文件摘要见 [ASR 清单](../src/asr_models.json) |
+| 英 → 中、中 → 英 | Argos 1.9 | 按需下载。两个 README 均注明原 OPUS 模型采用 CC BY 4.0 |
+| 日 → 英 | Argos 1.1 | 按需下载。README 列有多方来源，未声明覆盖整包的统一许可。日 → 中经英语中转 |
+
+Silero 文件实测 SHA-256 为 `4cbf549b8326f60f80f2536d9eefeb450a9abe83365a098031c89719f1be17d2`。
+Whisper 和 Argos 权重独立缓存，默认根目录为 `%LOCALAPPDATA%\SimulTransOverlay\models`，可用 `SIMULTRANS_MODEL_DIR` 指定。Argos 的归档校验值与解包清单见[翻译模型管理模块](../src/translation_models.py)，上游 README 与 metadata.json 随模型保留。
+
+## 生成构建清单
+
+在项目根目录使用构建所用的 Python 环境，生成 onedir 后、压缩前运行以下命令。
+
+```powershell
+.venv\Scripts\python.exe scripts\collect_notices.py dist\SimulTransOverlay\third-party
+```
+
+[收集脚本](../scripts/collect_notices.py)离线遍历当前平台生效的运行依赖，另收录 CPython 和 PyInstaller。它复制安装包附带的许可和声明，在 `inventory.json` 记录名称、版本、相对路径与文件 SHA-256。脚本不下载模型，也不读取用户模型缓存。
+
+本次实测覆盖 37 个组件，复制安装环境中的 44 份文件，并补入以下 6 份上游原文。PySide6-Essentials 和 shiboken6 共用同一组 Qt 文本。
+
+| 组件 | 上游标签 | 补充原文 |
+| --- | --- | --- |
+| [Qt for Python](https://code.qt.io/cgit/pyside/pyside-setup.git/tree/LICENSES?h=v6.10.3) | v6.10.3 | LGPL-3.0-only、GPL-3.0-only、GPL-2.0-only |
+| [CTranslate2](https://github.com/OpenNMT/CTranslate2/blob/v4.9.4/LICENSE) | v4.9.4 | MIT |
+| [SentencePiece](https://github.com/google/sentencepiece/blob/v0.2.3/LICENSE) | v0.2.3 | Apache-2.0 |
+| [Tokenizers](https://github.com/huggingface/tokenizers/blob/v0.23.3/LICENSE) | v0.23.3 | Apache-2.0 |
+
+[来源清单](../scripts/third_party_notices/sources.json)保留每份原文对应的包名、版本、网址和 SHA-256。脚本仅在已安装版本一致时复制到 `upstream/`，版本不匹配时提示并跳过，摘要不符时中止。升级相关依赖时请同步核对清单。
+
+对外分发二进制前仍需核实相应源码提供方式和实际打入的 DLL，尤其是 PyAV wheel 中的 FFmpeg 8.0.1、x264、x265、OpenH264，以及 CTranslate2 wheel 中的 NVIDIA cuDNN 和 Intel OpenMP。

@@ -1,75 +1,115 @@
-"""Tests for audio capture module."""
+"""Exercise the real adapter against controlled PortAudio device descriptions."""
+import threading
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
-from unittest.mock import patch, MagicMock
+
+from src import audio_capture as ac
 
 
-class TestAudioCaptureWASAPI:
-    """WASAPI 音频环回捕获测试"""
-
-    @pytest.fixture
-    def capture(self):
-        """创建音频捕获实例（mock 音频设备）"""
-        with patch("src.audio_capture.AudioCapture") as MockCapture:
-            mock_instance = MockCapture.return_value
-            mock_instance.sample_rate = 48000
-            mock_instance.channels = 2
-            mock_instance.is_running = False
-            yield mock_instance
-
-    def test_initial_state(self, capture):
-        """初始化后应处于停止状态"""
-        assert capture.is_running is False
-
-    def test_start_capture(self, capture):
-        """启动后应处于运行状态"""
-        capture.is_running = True
-        assert capture.is_running is True
-
-    def test_stop_capture(self, capture):
-        """停止后应回到停止状态"""
-        capture.is_running = True
-        capture.is_running = False
-        assert capture.is_running is False
-
-    def test_sample_rate_48khz(self, capture):
-        """WASAPI 默认输出 48kHz"""
-        assert capture.sample_rate == 48000
-
-    def test_stereo_channels(self, capture):
-        """WASAPI 默认输出 2 通道"""
-        assert capture.channels == 2
-
-    def test_audio_callback_format(self, capture):
-        """音频回调应返回 float32 numpy 数组"""
-        mock_callback = MagicMock()
-        mock_callback.return_value = np.zeros((2, 480), dtype=np.float32)
-        result = mock_callback(np.zeros((2, 480)))
-        assert result.dtype == np.float32
-        assert result.shape == (2, 480)
-
-    def test_callback_blocksize(self, capture):
-        """回调块大小应为 32ms (1536 采样点 @ 48kHz)"""
-        # WASAPI 典型块大小 480 采样点（10ms）或 1536（32ms）
-        # 验证捕获配置的块大小
-        capture.blocksize = 1536
-        assert capture.blocksize == 1536
+@pytest.fixture
+def system(monkeypatch):
+    speaker = dict(index=8, name="Speaker [Loopback]", hostApi=2, isLoopbackDevice=True,
+                   defaultSampleRate=192000.0, maxInputChannels=2)
+    virtual = dict(speaker, index=9, name="Sonar Gaming [Loopback]",
+                   defaultSampleRate=44100.0, maxInputChannels=8)
+    mic = dict(speaker, name="Microphone", index=4, isLoopbackDevice=False)
+    port = MagicMock()
+    port.__enter__.return_value = port
+    port.get_default_wasapi_loopback.return_value = speaker
+    port.get_loopback_device_info_generator.return_value = [mic, virtual, speaker]
+    port.get_host_api_info_by_type.return_value = {"index": 2}
+    monkeypatch.setattr(ac, "_open_portaudio", lambda: port)
+    return port
 
 
-class TestMicMixin:
-    """麦克风混音功能测试"""
+def test_automatic_uses_default_playback_not_first_device(system):
+    assert ac.find_best_device() == 8
+    assert {d["index"] for d in ac.list_loopback_devices()} == {8, 9}
+    assert ac.find_device_by_name("Gaming") == 9
+    assert ac.find_device_by_name("Microphone") is None
 
-    @pytest.fixture
-    def capture_with_mic(self):
-        with patch("src.audio_capture.AudioCapture") as MockCapture:
-            mock_instance = MockCapture.return_value
-            mock_instance.mic_enabled = True
-            mock_instance.mic_ratio = 0.3
-            yield mock_instance
 
-    def test_mic_enabled(self, capture_with_mic):
-        assert capture_with_mic.mic_enabled is True
+def test_no_output_never_opens_default_microphone(system):
+    system.get_default_wasapi_loopback.side_effect = LookupError("not available")
+    with pytest.raises(RuntimeError):
+        ac.AudioCapture().start()
+    system.open.assert_not_called()
+    system.terminate.assert_called_once()
 
-    def test_mic_ratio(self, capture_with_mic):
-        assert capture_with_mic.mic_ratio == 0.3
+
+def test_wrong_device_or_not_loopback_is_rejected(system):
+    with pytest.raises(RuntimeError):
+        ac.AudioCapture(device_name="missing device").start()
+    system.get_default_wasapi_loopback.return_value["isLoopbackDevice"] = False
+    with pytest.raises(RuntimeError):
+        ac.AudioCapture().start()
+    system.open.assert_not_called()
+
+
+def test_native_stream_format_and_cleanup(system):
+    capture = ac.AudioCapture()
+    blocks = []
+    capture.set_callback(blocks.append)
+    capture.start()
+    capture.start()
+    try:
+        system.open.assert_called_once()
+        options = system.open.call_args.kwargs
+        assert options["input_device_index"] == 8 and options["input"] is True
+        assert (options["rate"], options["channels"], options["frames_per_buffer"]) == (192000, 2, 6144)
+        data = np.arange(16, dtype=np.float32).reshape(8, 2)
+        options["stream_callback"](data.tobytes(), len(data), None, 0)
+        np.testing.assert_array_equal(blocks[0], data.T)
+        assert capture.captured_frames == 8
+    finally:
+        capture.stop()
+        capture.stop()
+    assert not capture.is_running
+    system.open.return_value.close.assert_called_once()
+    system.terminate.assert_called_once()
+
+
+def test_explicit_multichannel_selection(system):
+    capture = ac.AudioCapture(device_name="[31] Sonar Gaming [Loopback]")
+    capture.start()
+    try:
+        assert (capture.sample_rate, capture.channels) == (44100, 8)
+        assert system.open.call_args.kwargs["input_device_index"] == 9
+    finally:
+        capture.stop()
+
+
+def test_broken_driver_releases_port(system):
+    system.open.side_effect = OSError("unsupported rate")
+    capture = ac.AudioCapture()
+    with pytest.raises(RuntimeError, match="unsupported rate"):
+        capture.start()
+    assert not capture.is_running
+    system.terminate.assert_called_once()
+
+
+def test_callback_failure_reaches_owner(system):
+    capture = ac.AudioCapture()
+    errors = []
+    capture.set_error_callback(errors.append)
+    capture.start()
+    try:
+        system.open.call_args.kwargs["stream_callback"](b"bad", 5, None, 0)
+        assert errors and not capture.is_running
+    finally:
+        capture.stop()
+
+
+def test_pause_in_playback_still_delivers_silence(system):
+    capture = ac.AudioCapture()
+    silence = threading.Event()
+    capture.set_callback(lambda audio: silence.set() if not audio.any() else None)
+    capture.start()
+    try:
+        system.open.call_args.kwargs["stream_callback"](np.ones((4, 2), np.float32).tobytes(), 4, None, 0)
+        assert silence.wait(timeout=1)
+        assert capture.captured_frames == 4
+    finally:
+        capture.stop()

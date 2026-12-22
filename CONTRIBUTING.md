@@ -3,8 +3,8 @@
 We love your input! Here's how to contribute:
 
 ## Development Process
-1. Fork the repo and create your branch from `main`
-2. Run tests: `python -m pytest tests/`
+1. Fork the repo and create your branch from `master`
+2. Install `requirements-dev.txt` and run `python -m pytest tests/`. See [README](README.md) for local model and Windows package tests.
 3. Make your changes (TDD: write tests first!)
 4. Ensure all tests pass
 5. Update documentation as needed

@@ -1,60 +1,99 @@
-"""Translation engine module.
+"""Offline subtitle translation with pinned Argos CT2 and SentencePiece models."""
 
-Provides embedded offline translation using ctranslate2 + OPUS-MT models.
-No external service dependencies. Models are auto-downloaded on first use.
-
-Language pairs supported:
-  - ja→zh (Japanese → Chinese)
-  - ja→en (Japanese → English)
-  - en→zh (English → Chinese)
-  - zh→en (Chinese → English)
-"""
-
-import logging
-import sys
+import re
+import threading
+from contextlib import ExitStack
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Optional
 
-logger = logging.getLogger(__name__)
+from .translation_models import (
+    PACKAGES, Progress, TranslationModelError, is_installed, model_dir, notify, prepare_model,
+)
 
-# Language code normalization
 LANG_ALIAS = {
-    "ja": "ja", "japanese": "ja",
-    "en": "en", "english": "en",
-    "zh": "zh", "zh-cn": "zh", "zh-tw": "zh", "chinese": "zh",
-}
-
-# OPUS-MT models on HuggingFace (ctranslate2 compatible)
-OPUS_MODELS = {
-    ("ja", "zh"): "Helsinki-NLP/opus-mt-ja-zh",
-    ("ja", "en"): "Helsinki-NLP/opus-mt-ja-en",
-    ("en", "zh"): "Helsinki-NLP/opus-mt-en-zh",
-    ("zh", "en"): "Helsinki-NLP/opus-mt-zh-en",
+    "ja": "ja", "japanese": "ja", "日语": "ja",
+    "en": "en", "english": "en", "英语": "en",
+    "zh": "zh", "chinese": "zh", "中文": "zh", "汉语": "zh",
 }
 
 
 def _get_model_dir() -> Path:
-    """Get model storage directory (PyInstaller-compatible)."""
-    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
-        return Path(sys._MEIPASS) / "models" / "translation"
-    return Path(__file__).resolve().parent.parent / "models" / "translation"
+    return model_dir()
 
 
 def _resolve_lang(lang: str) -> str:
-    return LANG_ALIAS.get(lang.lower(), lang)
+    value = (lang or "auto").strip().lower().replace("_", "-")
+    return LANG_ALIAS.get(value.split("-", 1)[0], value)
+
+
+def _route(source: str, target: str) -> tuple[tuple[str, str], ...]:
+    source, target = _resolve_lang(source), _resolve_lang(target)
+    if "auto" in (source, target):
+        raise ValueError("auto 模式需要语音识别提供实际的源语言并指定目标语言")
+    if source == target:
+        return ()
+    if (source, target) in PACKAGES:
+        return ((source, target),)
+    if (source, "en") in PACKAGES and ("en", target) in PACKAGES:
+        return ((source, "en"), ("en", target))
+    raise ValueError(f"暂不支持离线翻译 {source} → {target}")
 
 
 def _get_ct2_model_name(src: str, tgt: str) -> Optional[str]:
-    src, tgt = _resolve_lang(src), _resolve_lang(tgt)
-    return OPUS_MODELS.get((src, tgt))
+    try:
+        return "+".join(PACKAGES[key].name for key in _route(src, tgt)) or None
+    except ValueError:
+        return None
+
+
+_UNRENDERABLE = re.compile(r"[\ue000-\uf8ff\ufffd]")
+
+
+def _decode(tokenizer, translator, pieces, beam_size: int) -> tuple[str, float]:
+    if not pieces or len(pieces) > 512:
+        raise TranslationModelError("翻译字幕段为空或过长，请缩短语音分段")
+    batch = translator.translate_batch(
+        [pieces], beam_size=beam_size, replace_unknowns=True, return_scores=True,
+        max_input_length=512, max_decoding_length=min(512, max(48, len(pieces) * 4)),
+        no_repeat_ngram_size=3,
+    )
+    if not batch or not batch[0].hypotheses:
+        raise TranslationModelError("翻译模型未返回译文")
+    text = tokenizer.decode_pieces(batch[0].hypotheses[0]).replace("▁", " ").strip()
+    return text, batch[0].scores[0]
+
+
+def _translate_segment(key, text, tokenizer, translator) -> str:
+    pieces = tokenizer.encode(text, out_type=str)
+    result, score = _decode(tokenizer, translator, pieces, beam_size=4)
+    # Argos en→zh 1.9 can misread isolated speech as an archaic citation or
+    # output private-use glyphs. Retry uncertain short lines in dialogue context.
+    if (key == ("en", "zh") and len(pieces) <= 24 and not re.search(r'["“”]', text)
+            and (score < -1.05 or result.endswith(".") or _UNRENDERABLE.search(result))):
+        line = text.strip()
+        if not line.endswith((".", "?", "!")):
+            line += "."
+        quoted = tokenizer.encode(f"“{line}”", out_type=str)
+        candidate, _ = _decode(tokenizer, translator, quoted, beam_size=3)
+        match = re.fullmatch(r'[“"]([^“”"]+)[”"]([。！？!?.,]?)', candidate)
+        if match:
+            candidate = match[1].strip()
+            if not candidate.endswith(("。", "！", "？", "!", "?", ".")):
+                candidate += match[2]
+        if re.search(r"[\u4e00-\u9fff]", candidate) and not re.search(r'["“”]', candidate):
+            if not _UNRENDERABLE.search(candidate):
+                result = candidate
+    if not result or _UNRENDERABLE.search(result):
+        raise TranslationModelError("翻译模型返回空译文或无法显示的字符")
+    return result
 
 
 class TranslationContext:
-    """Conversation context for translation."""
-
     def __init__(self, max_turns: int = 5):
+        if max_turns < 0:
+            raise ValueError("max_turns must be nonnegative")
         self.max_turns = max_turns
-        self.history: List[Dict[str, str]] = []
+        self.history: list[dict[str, str]] = []
 
     def add_turn(self, source: str, translation: str) -> None:
         self.history.append({"source": source, "translation": translation})
@@ -62,14 +101,11 @@ class TranslationContext:
             self.history.pop(0)
 
     def clear(self) -> None:
-        self.history = []
+        self.history.clear()
 
 
 class BuiltinTranslator:
-    """Offline translator using ctranslate2 + OPUS-MT.
-
-    No external service dependencies. Model auto-downloads on first use.
-    """
+    """Translate short subtitle segments. Only the first use of a missing model needs a network."""
 
     def __init__(
         self,
@@ -77,123 +113,91 @@ class BuiltinTranslator:
         target_lang: str = "zh",
         model_name: Optional[str] = None,
         context: Optional[TranslationContext] = None,
+        progress: Progress = None,
     ):
         self.source_lang = _resolve_lang(source_lang)
         self.target_lang = _resolve_lang(target_lang)
-        self.model_name = model_name or _get_ct2_model_name(self.source_lang, self.target_lang)
         self.context = context or TranslationContext()
-        self._translator = None
-        self._tokenizer = None
+        self.progress = progress
+        self._lock = threading.RLock()
+        self._loaded = {}
+        self.model_name = _get_ct2_model_name(self.source_lang, self.target_lang)
+        if model_name is not None and model_name != self.model_name:
+            raise ValueError("Use the verified model package for this language pair")
 
-    def _load_model(self):
-        """Load translation model (lazy, on first use)."""
-        if self._translator is not None:
-            return
+    def _steps(self, source_lang, target):
+        return _route(source_lang or self.source_lang, target or self.target_lang)
 
-        if self.model_name is None:
-            raise RuntimeError(
-                f"No translation model for {self.source_lang}→{self.target_lang}. "
-                f"Supported: {list(OPUS_MODELS.keys())}"
-            )
-
-        logger.info(f"Loading translation model: {self.model_name}")
+    def is_ready(self, source_lang: Optional[str] = None, target: Optional[str] = None) -> bool:
+        """Fast local manifest check. prepare() performs full integrity validation."""
         try:
-            # Try loading from local cache first
-            cache_dir = _get_model_dir() / self.model_name.replace("/", "_")
-            model_path = str(cache_dir) if cache_dir.exists() else self.model_name
+            steps = self._steps(source_lang, target)
+        except ValueError:
+            return False
+        return all(key in self._loaded or is_installed(PACKAGES[key]) for key in steps)
 
-            import ctranslate2
-            import sentencepiece as spm
+    def prepare(self, source_lang: Optional[str] = None, target: Optional[str] = None,
+                progress: Progress = None) -> None:
+        """Download missing models and initialize inference on the caller's worker thread."""
+        progress = progress or self.progress
+        with self._lock:
+            for key in self._steps(source_lang, target):
+                if key in self._loaded:
+                    continue
+                package = PACKAGES[key]
+                folder = prepare_model(package, progress)
+                notify(progress, f"正在加载翻译模型 {package.name}")
+                try:
+                    import ctranslate2
+                    import sentencepiece
 
-            self._translator = ctranslate2.Translator(
-                model_path,
-                device="cpu",
-                compute_type="int8",
-            )
+                    # Native Windows file APIs in some wheels reject non-ASCII paths.
+                    # Python opens the verified files without changing the user's locale.
+                    tokenizer = sentencepiece.SentencePieceProcessor(
+                        model_proto=(folder / "sentencepiece.model").read_bytes()
+                    )
+                    with ExitStack() as stack:
+                        model = folder / "model"
+                        files = None
+                        if not str(model).isascii():
+                            files = {
+                                Path(name).name: stack.enter_context((folder / name).open("rb"))
+                                for name in package.files if name.startswith("model/")
+                            }
+                        translator = ctranslate2.Translator(
+                            str(model) if files is None else package.name, files=files,
+                            device="cpu", compute_type="int8", intra_threads=3,
+                        )
+                except (ImportError, OSError, RuntimeError, ValueError) as exc:
+                    raise TranslationModelError(
+                        f"无法加载翻译模型 {package.name}，请检查 CTranslate2 和 SentencePiece"
+                    ) from exc
+                self._loaded[key] = (tokenizer, translator)
+                notify(progress, f"翻译模型已就绪 {package.name}")
 
-            # Load tokenizer (SentencePiece model)
-            if cache_dir.exists():
-                sp_path = cache_dir / "source.spm"
-                if not sp_path.exists():
-                    sp_path = cache_dir / "spm.source.nopretok.model"
-                if not sp_path.exists():
-                    # Find any .spm file
-                    sp_files = list(cache_dir.glob("*.spm"))
-                    sp_path = sp_files[0] if sp_files else None
-            else:
-                sp_path = None
+    def unload(self) -> None:
+        with self._lock:
+            self._loaded.clear()
 
-            if sp_path and sp_path.exists():
-                self._tokenizer = spm.SentencePieceProcessor(str(sp_path))
-            else:
-                logger.warning("No SentencePiece model found, using fallback tokenizer")
-
-            logger.info("Translation model loaded successfully")
-
-        except ImportError as e:
-            logger.error(f"Missing dependency: {e}")
-            raise
-        except Exception as e:
-            logger.error(f"Failed to load translation model: {e}")
-            raise
-
-    def translate_stream(self, text: str, target: Optional[str] = None):
-        """Translate text with streaming output.
-
-        Args:
-            text: Source text to translate
-            target: Override target language
-
-        Yields:
-            Text chunks for streaming display
-        """
+    def translate(self, text: str, source_lang: Optional[str] = None,
+                  target: Optional[str] = None) -> str:
         if not text.strip():
-            return
+            return ""
+        with self._lock:
+            self.prepare(source_lang=source_lang, target=target)
+            result = text
+            for key in self._steps(source_lang, target):
+                result = _translate_segment(key, result, *self._loaded[key])
+            self.context.add_turn(text, result)
+            return result
 
-        self._load_model()
-        if self._translator is None:
-            yield "[翻译模型未加载]"
-            return
-
-        try:
-            # Tokenize
-            if self._tokenizer:
-                tokens = self._tokenizer.encode(text, out_type=str)
-            else:
-                tokens = list(text)
-
-            # Translate
-            results = self._translator.translate_batch(
-                [tokens],
-                beam_size=4,
-                max_batch_size=1,
-            )
-
-            # Detokenize
-            if self._tokenizer:
-                translation = self._tokenizer.decode(results[0].tokens)
-            else:
-                translation = " ".join(results[0].tokens)
-
-            self.context.add_turn(text, translation)
-
-            # Stream output in chunks for real-time effect
-            if any('\u4e00' <= c <= '\u9fff' or '\u3040' <= c <= '\u30ff' for c in translation):
-                chunk_size = max(1, len(translation) // 8)
-                for i in range(0, len(translation), chunk_size):
-                    yield translation[i:i + chunk_size]
-            else:
-                words = translation.split(" ")
-                for word in words:
-                    yield word + " "
-
-        except Exception as e:
-            logger.error(f"Translation failed: {e}")
-            yield f"[翻译错误]"
-
-    def translate(self, text: str) -> str:
-        chunks = list(self.translate_stream(text))
-        return "".join(chunks).strip()
+    def translate_stream(self, text: str, target: Optional[str] = None, *,
+                         source_lang: Optional[str] = None):
+        # CT2 resolves the best beam for a complete subtitle. Never display intermediate
+        # English from a Japanese-to-Chinese translation or simulate token streaming.
+        result = self.translate(text, source_lang=source_lang, target=target)
+        if result:
+            yield result
 
 
 def create_translator(
@@ -201,29 +205,19 @@ def create_translator(
     source_lang: str = "ja",
     target_lang: str = "zh",
     context: Optional[TranslationContext] = None,
+    progress: Progress = None,
+    **options,
 ):
-    """Factory to create a translator engine.
-
-    Args:
-        engine: "builtin" (default, offline) | "ollama" | "deepseek"
-        source_lang: Source language code
-        target_lang: Target language code
-        context: Optional translation context
-
-    Returns:
-        Translator instance
-    """
+    """Only select an external service when the caller explicitly requests it."""
     if engine == "builtin":
         return BuiltinTranslator(
-            source_lang=source_lang,
-            target_lang=target_lang,
-            context=context,
+            source_lang=source_lang, target_lang=target_lang, context=context,
+            progress=progress, **options,
         )
-    elif engine == "ollama":
+    if engine == "ollama":
         from .translator_legacy import OllamaClient
-        return OllamaClient(context=context)
-    elif engine == "deepseek":
+        return OllamaClient(context=context, target_lang=target_lang, **options)
+    if engine == "deepseek":
         from .translator_legacy import DeepSeekClient
-        return DeepSeekClient(context=context)
-    else:
-        raise ValueError(f"Unknown translation engine: {engine}")
+        return DeepSeekClient(context=context, target_lang=target_lang, **options)
+    raise ValueError(f"Unknown translation engine: {engine}")

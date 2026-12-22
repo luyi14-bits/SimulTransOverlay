@@ -1,0 +1,2 @@
+# Preserve upstream license bytes for the SHA-256 checks in collect_notices.py.
+*.txt -text

@@ -84,16 +84,16 @@ class TranscriptionBuffer:
 
 def create_asr_engine(
     engine_name: str = "faster-whisper",
-    model_size: str = "small",
-    language: str = "ja",
-    device: str = "auto",
+    model_size: str = "tiny",
+    language: str = "auto",
+    device: str = "cpu",
     compute_type: str = "int8",
 ) -> BaseASREngine:
     """Factory function to create an ASR engine instance.
 
     Args:
         engine_name: "faster-whisper" or "sensevoice"
-        model_size: Model size (tiny/base/small/medium/large)
+        model_size: Model size (tiny/base/small/medium)
         language: Source language code
         device: "auto" | "cuda" | "cpu"
         compute_type: "auto" | "float16" | "int8" | "float32"

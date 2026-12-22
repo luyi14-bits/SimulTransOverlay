@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from src.resample import resample_to_16khz, validate_audio_format
+from src.resample import StreamingResampler, resample_to_16khz, validate_audio_format
 
 
 class TestValidateAudioFormat:
@@ -15,10 +15,10 @@ class TestValidateAudioFormat:
         validate_audio_format(audio, 48000)
 
     def test_rejects_wrong_sample_rate(self):
-        """非 48kHz 输入应拒绝"""
+        """非法采样率应拒绝"""
         audio = np.zeros((2, 16000), dtype=np.float32)
-        with pytest.raises(ValueError, match="sample_rate.*48000"):
-            validate_audio_format(audio, 16000)
+        with pytest.raises(ValueError, match="sample_rate"):
+            validate_audio_format(audio, 0)
 
     def test_rejects_wrong_dtype(self):
         """非 float32 输入应拒绝"""
@@ -85,3 +85,22 @@ class TestResampleEdgeCases:
         audio = np.zeros((2, 480000), dtype=np.float32)
         result = resample_to_16khz(audio)
         assert len(result) == 160000
+
+
+@pytest.mark.parametrize("rate", [8000, 16000, 44100, 48000, 96000, 192000])
+def test_stream_preserves_time_across_fractional_blocks(rate):
+    tone = np.sin(np.arange(rate, dtype=np.float32) * (440 * 2 * np.pi / rate)).astype(np.float32)
+    data = np.vstack([tone] * 6)
+    converter = StreamingResampler(rate)
+    out = [converter.process(data[:, i:i + 379]) for i in range(0, rate, 379)]
+    result = np.concatenate([*out, converter.flush()])
+    assert result.shape == (16000,) and result.dtype == np.float32
+    assert converter.flush().size == 0
+    np.testing.assert_allclose(result, resample_to_16khz(data, rate), atol=1e-5)
+
+
+def test_filter_removes_out_of_band_tone():
+    # A naive stride or interpolation aliases this into the speech band.
+    audio = np.sin(np.arange(48000) * (12000 * 2 * np.pi / 48000)).astype(np.float32)
+    result = resample_to_16khz(audio)
+    assert np.max(np.abs(result[100:-100])) < 0.005

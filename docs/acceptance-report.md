@@ -1,3 +1,39 @@
+# SimulTransOverlay 1.1.0 验收记录
+
+2026-12-22 在 Windows x64、CPython 3.12.16 和 CPU int8 环境验收。桌面默认使用 Whisper tiny 和本地翻译模型。自有代码许可见 [MITNC-1.0](../LICENSE)。
+
+## 结果
+
+| 检查 | 操作与观察 |
+| --- | --- |
+| 全量测试 | 设置 `SIMULTRANS_OFFLINE=1` 和 `SIMULTRANS_TEST_WAV` 后，`python -m pytest -q tests` 得到 94 项通过，未跳过。`pip check` 通过。 |
+| 首次安装 | 将 ZIP 解压至独立中文路径，使用临时空配置、中文模型缓存和独立工作目录。EXE 的 `--prepare en` 成功下载与校验 tiny 和英中模型。 |
+| 离线字幕 | 同一 EXE 以 `--offline --input speech.wav --verify-overlay` 处理 SAPI 合成英语。133 个输入块，0 个丢弃，4 段识别，4 条中文。离屏 Qt 控件实际可见，末条显示“非常感谢”。 |
+| 实时处理 | 以 48 kHz 双声道合成语音替代硬件回调的输入，实际执行转单声道、重采样、Silero、识别、翻译及 Qt 主线程渲染。另运行实时入口并点击离屏退出按钮，捕获停止，处理线程退出。 |
+| 真实输出设备 | 独立执行 `--check-audio`，实测 WASAPI 默认输出 192000 Hz、双声道，约 0.8 秒收到 153600 帧。仅统计帧数，未将当前播放内容送入识别或保存为文件。 |
+| 语言方向 | 使用已缓存的模型做英译中、中译英、日译英和日译中翻译，检查译文关键词。日译中通过英语中转。完整音频样本仅覆盖英译中。 |
+| 故障与恢复 | 设备打开失败保留错误提示，断开设备给出提示。空模型目录加离线模式时 EXE 返回 1 并报告缺失文件。校验失败、保存失败、字幕窗口销毁和工作线程退出均有回归测试。 |
+| 包内检查 | 运行包含 37 个组件的清单，校验 50 份去重后的许可文件。未包含个人配置、语音样本、日志或 Whisper 与 Argos 权重。 |
+
+合成语音中的 “Today we are going to talk about the weather.” 识别后得到“今天我们要谈谈天气问题。” 此样本用于检查主流程连通性，无法衡量复杂背景音和其他语种下的整体准确率。
+
+## 复现方法
+
+按 [README](../README.md) 安装开发依赖并构建。在项目根目录执行以下命令。需要本机 SAPI 英语语音和可用音频输出，首次下载需要联网。
+
+```powershell
+.\.venv\Scripts\python.exe scripts\verify_release.py .\dist\SimulTransOverlay-1.1.0-Windows-x64.zip --cold-start --check-audio
+```
+
+脚本创建临时目录并将合成语音直接写入 WAV。只测试缓存模型时可去掉 `--cold-start`，无可用声卡时可以去掉 `--check-audio`。省略相应选项将跳过该项检查。
+
+未验证不同 Windows 机器上的部署、物理桌面的托盘与快捷键、显卡推理和独占全屏覆盖。未将二进制发布到 GitHub Releases，公开分发前仍须核对[原生运行库和编解码器条款](../THIRD-PARTY-LICENSES.md)。
+
+---
+
+<details>
+<summary>历史归档 · 1.0 旧验收记录，仅供追溯</summary>
+
 # SimulTransOverlay — 终验报告
 
 | 项目 | 内容 |
@@ -141,3 +177,5 @@ SimulTransOverlay MVP 已完成全部 5 个 Phase 的核心功能：
 - ✅ 标准文件齐全，可进入发布阶段
 
 **建议**：在安装 Ollama + 下载 ASR 模型后，运行 `python main.py` 即可使用。
+
+</details>

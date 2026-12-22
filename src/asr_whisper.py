@@ -1,123 +1,95 @@
-"""faster-whisper ASR engine backend.
-
-Uses CTranslate2-accelerated Whisper model for fast local speech recognition.
-Supports GPU (CUDA) and CPU inference with INT8/FP16 quantization.
-"""
-
+"""Local Whisper inference, with CPU fallback for incomplete CUDA installations."""
 import logging
-from typing import Optional
+import os
 
 import numpy as np
 
 from .asr_engine import BaseASREngine
+from .model_manager import ModelManager
 
 logger = logging.getLogger(__name__)
 
 
 class WhisperASREngine(BaseASREngine):
-    """faster-whisper ASR engine with CTranslate2 acceleration."""
-
-    def __init__(
-        self,
-        model_size: str = "small",
-        language: str = "ja",
-        device: str = "auto",
-        compute_type: str = "int8",
-    ):
+    def __init__(self, model_size="tiny", language="auto", device="cpu", compute_type="int8"):
         super().__init__(language=language)
         self.name = "faster-whisper"
         self.model_size = model_size
         self.device = device
         self.compute_type = compute_type
         self._model = None
-
-    def load_model(self) -> None:
-        """Load the faster-whisper model.
-
-        Downloads the model if not already cached.
-        """
-        try:
-            from faster_whisper import WhisperModel
-
-            # Resolve device and compute type
-            device, compute_type = self._resolve_device()
-
-            logger.info(
-                f"Loading faster-whisper {self.model_size} model "
-                f"(device={device}, compute_type={compute_type})"
-            )
-            self._model = WhisperModel(
-                self.model_size,
-                device=device,
-                compute_type=compute_type,
-                download_root=None,  # Use default cache directory
-            )
-            self.is_loaded = True
-            logger.info("faster-whisper model loaded successfully")
-
-        except ImportError:
-            raise ImportError(
-                "faster-whisper not installed. Run: pip install faster-whisper"
-            )
-        except Exception as e:
-            raise RuntimeError(f"Failed to load faster-whisper model: {e}")
-
-    def transcribe(self, audio: np.ndarray) -> str:
-        """Transcribe 16kHz mono audio to text.
-
-        Args:
-            audio: 16kHz mono float32 audio array
-
-        Returns:
-            Transcribed text string
-        """
-        if not self.is_loaded:
-            raise RuntimeError("Model not loaded. Call load_model() first.")
-
-        if audio.size == 0:
-            return ""
-
-        try:
-            # None = auto-detect language
-            lang_param = None if self.language == "auto" else self.language
-            segments, info = self._model.transcribe(
-                audio,
-                language=lang_param,
-                beam_size=5,
-                vad_filter=False,  # VAD already done upstream
-            )
-
-            text_parts = []
-            for segment in segments:
-                text_parts.append(segment.text.strip())
-
-            return " ".join(text_parts)
-
-        except Exception as e:
-            logger.error(f"Transcription failed: {e}")
-            return ""
+        self.detected_language = None
+        self.active_device = None
+        self._path = None
 
     def _resolve_device(self):
-        """Resolve the best available device and compute type.
+        import ctranslate2
+        device = self.device
+        if device == "auto":
+            try:
+                device = "cuda" if ctranslate2.get_cuda_device_count() else "cpu"
+            except RuntimeError:
+                device = "cpu"
+        compute = self.compute_type
+        if not compute or compute == "auto":
+            compute = "int8" if device == "cpu" else "float16"
+        if device == "cpu" and "float16" in compute:
+            compute = "int8"
+        return device, compute
 
-        Returns:
-            Tuple of (device, compute_type)
-        """
-        if self.device == "auto":
-            import torch
-            if torch.cuda.is_available():
-                return "cuda", self.compute_type or "float16"
-            return "cpu", self.compute_type or "int8"
-        return self.device, self.compute_type or "int8"
+    def _open(self, device, compute):
+        from faster_whisper import WhisperModel
+        self._model = WhisperModel(
+            str(self._path), device=device, compute_type=compute,
+            cpu_threads=min(4, os.cpu_count() or 1), local_files_only=True,
+        )
+        self.active_device = device
+        self.is_loaded = True
 
-    def unload(self) -> None:
-        """Unload model and free GPU memory."""
+    def load_model(self, progress_callback=None):
+        if self.is_loaded:
+            return
+        manager = ModelManager()
+        manager.download(self.model_size, progress_callback)
+        self._path = manager.get_model_path(self.model_size)
+        device, compute = self._resolve_device()
+        try:
+            self._open(device, compute)
+        except (ValueError, RuntimeError, OSError):
+            if device != "cuda":
+                raise
+            logger.warning("CUDA initialization failed, using CPU int8")
+            self._open("cpu", "int8")
+
+    def _infer(self, audio):
+        segments, info = self._model.transcribe(
+            audio, language=None if self.language == "auto" else self.language,
+            beam_size=3, vad_filter=False, condition_on_previous_text=False,
+        )
+        text = "".join(s.text for s in segments).strip()
+        self.detected_language = info.language
+        return text
+
+    def transcribe(self, audio):
+        if not self.is_loaded:
+            raise RuntimeError("Model not loaded. Call load_model() first.")
+        self.detected_language = None
+        if not audio.size:
+            return ""
+        if audio.ndim != 1 or audio.dtype != np.float32:
+            raise ValueError("Expected mono float32 audio at 16 kHz")
+        try:
+            return self._infer(audio)
+        except (RuntimeError, OSError):
+            if self.active_device != "cuda":
+                raise
+            # CUDA may fail on the first iteration over the lazy segment generator.
+            logger.warning("CUDA inference failed, retrying locally on CPU")
+            self.unload()
+            self._open("cpu", "int8")
+            return self._infer(audio)
+
+    def unload(self):
         self._model = None
         self.is_loaded = False
-
-        import gc
-        gc.collect()
-
-        import torch
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
+        self.active_device = None

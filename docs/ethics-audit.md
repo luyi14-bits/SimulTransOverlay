@@ -1,3 +1,5 @@
+**1.0 历史资料** · 本文保留旧版设计与当时的结论。当前功能、验证范围与 MITNC-1.0 许可请查看 [README](../README.md)、[验收记录](acceptance-report.md)和 [LICENSE](../LICENSE)。
+
 # 代码伦理审计报告 — v1.0.0
 
 > 审计日期：2026-07-04 | 审计范围：src/ 13 模块 + main.py
