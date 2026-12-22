@@ -16,7 +16,7 @@ def offline(tmp_path, monkeypatch):
     # Replace the mapping itself so the runtime hook cannot leak flags to other tests.
     monkeypatch.setattr(os, "environ", dict(os.environ, LOCALAPPDATA=str(tmp_path / "用户目录"),
                                             SIMULTRANS_OFFLINE="0", SIMULTRANS_MODEL_DIR="old-cache"))
-    monkeypatch.setattr(sys, "executable", str(tmp_path / "解压测试" / "SimulTransOverlay.exe"))
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "解压测试" / "_internal" / "SimulTransOverlay.exe"))
     monkeypatch.setattr(sys, "_simultrans_offline_bundle", False, raising=False)
     runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/offline_runtime.py"))
     return tmp_path / "解压测试" / "models"

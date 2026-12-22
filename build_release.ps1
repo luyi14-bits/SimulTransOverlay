@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$Python = (Join-Path $PSScriptRoot '.venv\Scripts\python.exe'),
+    [string]$OutputDirectory,
     [switch]$SkipZip,
     [switch]$Offline
 )
@@ -12,13 +13,17 @@ function Invoke-ProjectPython {
     if ($LASTEXITCODE -ne 0) { throw "Python failed with exit code $LASTEXITCODE" }
 }
 Invoke-ProjectPython -m pip check
-$qt = Invoke-ProjectPython -c "import pathlib, PySide6; print(pathlib.Path(PySide6.__file__).parent)"
 $version = Invoke-ProjectPython -c "import src; print(src.__version__)"
 $name = if ($Offline) { 'SimulTransOverlay-Offline' } else { 'SimulTransOverlay' }
-$bundle = Join-Path $PSScriptRoot "dist\$name"
+if (-not $OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot "dist\releases\v$version" }
+$stage = Join-Path $PSScriptRoot 'build\windows-payload'
+$bundle = Join-Path $OutputDirectory $name
+$compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path -LiteralPath $compiler)) { throw 'The Windows x64 .NET Framework 4 compiler is required.' }
+if (Test-Path -LiteralPath $bundle) { throw 'Choose a fresh -OutputDirectory to preserve the previous package.' }
 $flags = @(
     '--clean', '--noconfirm', '--onedir', '--windowed', '--noupx',
-    '--name', $name,
+    '--name', $name, '--distpath', $stage, '--contents-directory', '.',
     '--add-data', 'src/asr_models.json:src',
     '--collect-data', 'faster_whisper',
     '--collect-binaries', 'ctranslate2',
@@ -32,9 +37,6 @@ $flags = @(
 if ($Offline) {
     $flags += @('--runtime-hook', (Join-Path $PSScriptRoot 'scripts\offline_runtime.py'))
 }
-foreach ($dll in 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
-    $flags += @('--add-binary', ((Join-Path $qt $dll) + ':.'))
-}
 # Some embedded CPython distributions read a supplemental public certificate
 # distrust list beside ssl.py. Preserve that runtime policy in frozen builds.
 $denyList = Invoke-ProjectPython -c "import ssl, pathlib; print(pathlib.Path(ssl.__file__).with_name('codex-rejected-cas.pem'))"
@@ -42,9 +44,13 @@ if (Test-Path -LiteralPath $denyList -PathType Leaf) {
     $flags += @('--add-data', ($denyList + ':.'))
 }
 Invoke-ProjectPython -m PyInstaller @flags main.py
+Invoke-ProjectPython scripts/stage_windows.py (Join-Path $stage $name) $bundle
+$launcher = Join-Path $bundle 'SimulTransOverlay.exe'
+$launcherSource = (Resolve-Path -LiteralPath 'scripts/WindowsLauncher.cs').Path
+& $compiler /nologo /target:winexe /platform:x64 /optimize+ /utf8output /codepage:65001 "/out:$launcher" $launcherSource
+if ($LASTEXITCODE -ne 0) { throw 'Windows launcher compilation failed.' }
 $packageOptions = @()
 if ($Offline) {
-    Rename-Item -LiteralPath (Join-Path $bundle "$name.exe") -NewName 'SimulTransOverlay.exe'
     Invoke-ProjectPython scripts/bundle_models.py $bundle
     Copy-Item -LiteralPath 'docs/OFFLINE.md' -Destination (Join-Path $bundle 'README.md')
     $packageOptions += '--offline'
@@ -58,6 +64,7 @@ Copy-Item -LiteralPath 'scripts/third_party_notices/runtime-notices' -Destinatio
 if ($Offline) {
     Copy-Item -LiteralPath 'scripts/third_party_notices/whisper-MIT.txt' -Destination (Join-Path $bundle 'third-party')
 }
+Invoke-ProjectPython scripts/audit_windows_bundle.py $bundle
 if (-not $SkipZip) {
     Invoke-ProjectPython scripts/package_release.py $bundle $version @packageOptions
 }

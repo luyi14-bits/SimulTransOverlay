@@ -1,6 +1,10 @@
-# SimulTransOverlay 离线版
+# SimulTransOverlay 离线版 1.1.1
 
-完整解压 ZIP 后，双击同一目录中的 `SimulTransOverlay.exe`，然后在播放器中播放有对白的内容。字幕窗口会自动读取默认扬声器或耳机的声音。首次启动也无需联网、安装 Python、填写密钥或导入模型。
+**系统要求**　Windows 10/11 x64 与 Microsoft Visual C++ v14 x64 运行库 14.51.36231 或更高版本。已满足要求的电脑可直接使用。启动器会在加载语音模块前检查系统组件，缺失或过旧时会提示版本，不会自动下载或安装。
+
+如需更新，请使用[微软官方下载页](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)或[微软 x64 安装程序](https://aka.ms/vc14/vc_redist.x64.exe)。离线电脑可先在其他电脑上从微软取得安装程序，另行带入并按微软提示安装。启动时请使用最外层的 `SimulTransOverlay.exe`。
+
+完整解压 ZIP 后，双击同一目录中的 `SimulTransOverlay.exe`，然后在播放器中播放有对白的内容。字幕窗口会自动读取默认扬声器或耳机的声音。系统运行库就绪后，首次启动也无需联网、安装 Python、填写密钥或导入模型。
 
 请将 `SimulTransOverlay.exe`、`_internal` 和 `models` 保持在同一目录。换电脑或移动位置时复制整个文件夹。如果程序提示某个模型缺失或损坏，请重新完整解压到新目录。
 

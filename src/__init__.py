@@ -12,15 +12,11 @@ def _load_cpp_runtime():
         return None
     import ctypes
     if getattr(sys, "frozen", False):
-        base = Path(sys._MEIPASS)
-        candidates = [base / "msvcp140.dll", base / "PySide6" / "msvcp140.dll"]
-    else:
-        import sysconfig
-        candidates = [Path(sysconfig.get_paths()["purelib"]) / "PySide6" / "msvcp140.dll"]
-    for file in candidates:
-        if file.is_file():
-            return ctypes.WinDLL(os.fspath(file))
-    return None
+        # The Windows launcher checks the system runtime before Python starts.
+        return None
+    import sysconfig
+    file = Path(sysconfig.get_paths()["purelib"]) / "PySide6" / "msvcp140.dll"
+    return ctypes.WinDLL(os.fspath(file)) if file.is_file() else None
 
 
 _CPP_RUNTIME = _load_cpp_runtime()
@@ -31,7 +27,7 @@ def is_offline_bundle() -> bool:
     return getattr(sys, "_simultrans_offline_bundle", False)
 
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 
 _GROUPS = {
     "audio_capture": "AudioCapture list_loopback_devices find_device_by_name",

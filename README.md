@@ -1,17 +1,21 @@
 # SimulTransOverlay
 
-Windows 实时字幕浮窗 · 1.1.0 · [MITNC-1.0](LICENSE)
+Windows 实时字幕浮窗 · 1.1.1 · [MITNC-1.0](LICENSE)
 
 播放视频、直播或会议时，把扬声器或耳机中的语音转成屏幕上的字幕。程序通过 WASAPI 捕获所选输出设备的声音，在本机完成识别、翻译和显示。默认使用 CPU、Whisper tiny、自动识别原声和中文字幕，无需 API 密钥。
 
 ## Windows x64 下载
 
+**系统要求**　Windows 10/11 x64 与 Microsoft Visual C++ v14 x64 运行库 14.51.36231 或更高版本。已满足要求的电脑可直接使用。启动器会在加载语音模块前检查系统组件，缺失或过旧时会提示版本，不会自动下载或安装。
+
+如需更新，请使用[微软官方下载页](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)或[微软 x64 安装程序](https://aka.ms/vc14/vc_redist.x64.exe)。离线电脑可先在其他电脑上从微软取得安装程序，另行带入并按微软提示安装。启动时请使用最外层的 `SimulTransOverlay.exe`。
+
 | 版本 | 适用场景 |
 | --- | --- |
-| [离线版 ZIP](https://github.com/luyi14-bits/SimulTransOverlay/releases/download/v1.1.0/SimulTransOverlay-1.1.0-Windows-x64-Offline.zip) | 自带识别和翻译模型，解压后首次启动也无需联网 |
-| [普通版 ZIP](https://github.com/luyi14-bits/SimulTransOverlay/releases/download/v1.1.0/SimulTransOverlay-1.1.0-Windows-x64.zip) | 初始包较小，首次使用联网按需下载模型，可切换识别模型大小 |
+| [离线版 ZIP](https://github.com/luyi14-bits/SimulTransOverlay/releases/download/v1.1.1/SimulTransOverlay-1.1.1-Windows-x64-Offline.zip) | 自带识别和翻译模型，解压后首次启动也无需联网 |
+| [普通版 ZIP](https://github.com/luyi14-bits/SimulTransOverlay/releases/download/v1.1.1/SimulTransOverlay-1.1.1-Windows-x64.zip) | 初始包较小，首次使用联网按需下载模型，可切换识别模型大小 |
 
-两个版本都无需安装 Python。[发布页](https://github.com/luyi14-bits/SimulTransOverlay/releases/tag/v1.1.0)提供 SHA-256 校验文件。
+两个版本都无需安装 Python。[发布页](https://github.com/luyi14-bits/SimulTransOverlay/releases/tag/v1.1.1)提供 SHA-256 校验文件。
 
 ## 启动
 
@@ -64,10 +68,14 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m pytest -q tests
 .\build_release.ps1
-.\.venv\Scripts\python.exe scripts\verify_release.py .\dist\SimulTransOverlay-1.1.0-Windows-x64.zip --cold-start --check-audio
+.\.venv\Scripts\python.exe scripts\verify_release.py .\dist\releases\v1.1.1\SimulTransOverlay-1.1.1-Windows-x64.zip --cold-start --check-audio
 ```
 
-构建脚本生成完整目录、ZIP 和 SHA-256 文件。验收脚本需要 Windows SAPI 英语语音，直接将合成语音写入临时 WAV，无需扬声器播放。`--cold-start` 使用临时空缓存下载模型，随后离线验证。`--check-audio` 另行检查输出设备。需要运行真实模型的 pytest 用例时，先准备模型，再把 `SIMULTRANS_TEST_WAV` 指向清晰、简短的英语语音样本。未准备相应资源时相关用例会跳过。
+构建脚本使用 Windows 自带的 .NET Framework 4.x 编译器生成外层启动器，在 `dist/releases/v1.1.1` 生成完整目录、ZIP 和 SHA-256 文件。重复构建可用 `-OutputDirectory` 指向新目录。`build/windows-payload` 是原始打包中间目录，含依赖附带的运行库，不可上传或分发。构建和归档阶段会分别检查运行目录与 ZIP，拒绝捆绑 VC++、UCRT、Windows API Set、重命名副本及其安装程序。
+
+验收前可在解压目录执行 `.\SimulTransOverlay.exe --check-runtime --report runtime.json` 读取版本报告。针对没有新版系统运行库的测试机，可在隔离目录中使用 `scripts/verify_release.py` 提供的临时测试方式。该方式只验证临时副本的应用内核，不能替代对正常启动器的验收。
+
+验收脚本需要 Windows SAPI 英语语音，直接将合成语音写入临时 WAV，无需扬声器播放。`--cold-start` 使用临时空缓存下载模型，随后离线验证。`--check-audio` 另行检查输出设备。需要运行真实模型的 pytest 用例时，先准备模型，再把 `SIMULTRANS_TEST_WAV` 指向清晰、简短的英语语音样本。未准备相应资源时相关用例会跳过。
 
 ### 制作离线包
 
@@ -76,7 +84,7 @@ py -3.12 -m venv .venv
 ```powershell
 .\.venv\Scripts\python.exe -c "from src.model_manager import ModelManager; from src.translator import create_translator; ModelManager().download('tiny'); create_translator(source_lang='ja', target_lang='zh').prepare(); create_translator(source_lang='zh', target_lang='en').prepare()"
 .\build_release.ps1 -Offline
-.\.venv\Scripts\python.exe scripts\verify_release.py .\dist\SimulTransOverlay-1.1.0-Windows-x64-Offline.zip --offline-bundle --check-audio
+.\.venv\Scripts\python.exe scripts\verify_release.py .\dist\releases\v1.1.1\SimulTransOverlay-1.1.1-Windows-x64-Offline.zip --offline-bundle --check-audio
 ```
 
 验收脚本在中文路径下解压，使用空用户目录和本地拒绝代理检查首次启动、翻译方向、模型缺失行为以及是否发生 HTTP 连接尝试。离线版不会覆盖普通版构建产物。

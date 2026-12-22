@@ -2,3 +2,5 @@
 pytest>=8,<10
 pytest-cov>=5,<8
 pyinstaller==6.22.3
+pefile==2024.8.26
+delvewheel==1.13.4

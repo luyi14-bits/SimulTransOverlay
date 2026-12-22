@@ -25,7 +25,8 @@ in a binary distribution, including the native libraries loaded by Python extens
 
 - For an LGPL Qt build, include the applicable [LGPLv3](https://www.gnu.org/licenses/lgpl-3.0.html) and [GPLv3](https://www.gnu.org/licenses/gpl-3.0.html) texts, preserve the ability to replace shared libraries and provide the required corresponding source or offer. Match [Qt sources](https://download.qt.io/archive/qt/6.10/6.10.3/) to the actual build, including changes. The commercial reference file in the tested wheels does not grant a commercial license.
 - PyAV 16.1.0 for Windows includes FFmpeg 8.0.1. Its `avcodec_license()` reports LGPL v3 or later. Its configuration also enables x264, [x265](https://www.x265.org/) and [OpenH264](https://github.com/cisco/openh264/blob/master/LICENSE), with corresponding DLLs in `av.libs`. Review [FFmpeg's licensing guidance](https://ffmpeg.org/legal.html) and the terms of each linked codec, including GPL or commercial conditions. The FFmpeg runtime label alone cannot establish redistribution rights for the complete set.
-- Review any bundled Microsoft Visual C++ runtime, Intel OpenMP and NVIDIA cuDNN files against the relevant vendor redistribution terms.
+- See `third-party/runtime-notices/` for the Intel OpenMP and NVIDIA cuDNN terms. Microsoft Visual C++ v14 x64 is a system prerequisite installed independently from [Microsoft](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). These Windows packages exclude VC++ runtime libraries and installers, Windows API Set DLLs and the Universal CRT.
+- Packaging changes in 1.1.1 affect three open-source extension copies. NumPy 2.2.6 (`_multiarray_umath` and `_pocketfft_umath`) and SentencePiece 0.2.3 (`_sentencepiece`) use the standard MSVCP140 and VCOMP140 import names in place of the private hashed names in their Windows wheels. The original licenses remain in `third-party/`.
 
 ## Model assets
 
@@ -38,7 +39,7 @@ The offline edition includes the verified Whisper tiny and three Argos model dir
 next to the executable. Its `third-party` directory includes the original Silero VAD
 and Whisper license texts. Each Argos model's README and metadata are kept in its own
 directory alongside the original inference files. For library source code, build
-recipes and replacement instructions, see the [Windows source guide](https://github.com/luyi14-bits/SimulTransOverlay/blob/v1.1.0/docs/RELEASE-SOURCES.md) or the copy in `third-party/RELEASE-SOURCES.md`.
+recipes and replacement instructions, see the [Windows source guide](https://github.com/luyi14-bits/SimulTransOverlay/blob/v1.1.1/docs/RELEASE-SOURCES.md) or the copy in `third-party/RELEASE-SOURCES.md`.
 The offline collector supplements installed notices with six verbatim upstream
 texts for matching versions. They cover [Qt for Python 6.10.3](https://code.qt.io/cgit/pyside/pyside-setup.git/tree/LICENSES?h=v6.10.3)
 (LGPLv3, GPLv3 and GPLv2), CTranslate2 4.9.4 (MIT), SentencePiece 0.2.3 and

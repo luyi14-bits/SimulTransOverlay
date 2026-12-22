@@ -19,8 +19,4 @@ libiomp5md.dll is an unmodified Intel OpenMP runtime component, copyright (C) 19
 
 ## Microsoft Visual C++ runtime
 
-The Microsoft Visual C++ runtime components in this Windows build are subject to Microsoft license terms. Copyright Microsoft Corporation. The Microsoft runtime family includes v14.44.35211 and dependency-specific copies of v14.40.33810. Redistribution is subject to the applicable Microsoft licenses. The links below identify the official documentation and runtime installer.
-
-- [Visual Studio 2022 redistribution list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)
-- [Microsoft Visual C++ redistribution terms and deployment guidance](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files)
-- [Supported Microsoft Visual C++ Redistributable downloads](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+Install the x64 Visual C++ v14 Redistributable separately from [Microsoft](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) when required. Version 1.1.1 excludes Microsoft VC++ runtime DLLs, the installer, Windows API Set DLLs and UCRT copies. See [Microsoft redistribution guidance](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files) and the [Visual Studio 2022 list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution).

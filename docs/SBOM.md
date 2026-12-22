@@ -1,4 +1,4 @@
-# SimulTransOverlay 1.1.0 软件物料清单
+# SimulTransOverlay 1.1.1 软件物料清单
 
 本清单记录 Windows x64、CPython 3.12.16 环境中的实测版本。项目自有代码采用 [MITNC-1.0](../LICENSE)（`LicenseRef-MITNC-1.0`），第三方代码、原生库和模型各自沿用上游条款。具体来源与署名见[第三方声明](../THIRD-PARTY-LICENSES.md)。
 
@@ -26,6 +26,10 @@
 
 [构建依赖](../requirements-dev.txt)中的 PyInstaller 6.22.3 使用 GPL-2.0-or-later，启动器附带打包例外。pytest 等测试工具不属于应用运行依赖。
 
+## Windows 运行库边界
+
+Windows 10/11 提供 UCRT、API Set 与 .NET Framework 4.x。系统需要另有 Microsoft Visual C++ v14 x64 运行库 14.51.36231 或以上。应用不随包提供运行库或安装程序。打包工具使用 pefile 2024.8.26 和 delvewheel 1.13.4，分别用于检查依赖和恢复系统库名称。清单与许可说明见[源码与运行库说明](RELEASE-SOURCES.md)。
+
 ## 模型和缓存
 
 | 资产 | 来源与版本 | 获取方式和许可 |
@@ -45,7 +49,7 @@ Silero 文件实测 SHA-256 为 `4cbf549b8326f60f80f2536d9eefeb450a9abe83365a098
 在项目根目录使用构建所用的 Python 环境，生成 onedir 后、压缩前运行以下命令。
 
 ```powershell
-.venv\Scripts\python.exe scripts\collect_notices.py dist\SimulTransOverlay\third-party
+.venv\Scripts\python.exe scripts\collect_notices.py dist\releases\v1.1.1\SimulTransOverlay\third-party
 ```
 
 [收集脚本](../scripts/collect_notices.py)离线遍历当前平台生效的运行依赖，另收录 CPython 和 PyInstaller。它复制安装包附带的许可和声明，在 `inventory.json` 记录名称、版本、相对路径与文件 SHA-256。脚本不下载模型，也不读取用户模型缓存。

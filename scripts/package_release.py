@@ -4,6 +4,11 @@ import hashlib
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+if __package__:
+    from .audit_windows_bundle import audit_bundle
+else:
+    from audit_windows_bundle import audit_bundle
+
 
 def package(folder: Path, version: str, *, offline: bool = False) -> Path:
     folder = folder.resolve(strict=True)
@@ -39,6 +44,8 @@ def package(folder: Path, version: str, *, offline: bool = False) -> Path:
             failure = check.testzip()
             if failure is not None:
                 raise RuntimeError(f"Corrupted archive entry {failure}")
+        # Verify the final bytes, including both editions and any renamed DLLs.
+        audit_bundle(temporary)
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
