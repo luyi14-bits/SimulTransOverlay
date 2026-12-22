@@ -10,9 +10,12 @@ import time
 
 import requests
 
+from . import is_offline_bundle
+
 
 def data_dir() -> Path:
-    return Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "SimulTransOverlay"
+    name = "SimulTransOverlay-Offline" if is_offline_bundle() else "SimulTransOverlay"
+    return Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / name
 
 
 def model_root() -> Path:
@@ -96,11 +99,14 @@ class ModelManager:
         folder = self.get_model_path(size)
         total = sum(f["size"] for f in info["files"].values())
         with _LOCK:
-            folder.mkdir(parents=True, exist_ok=True)
+            if not is_offline_bundle():
+                folder.mkdir(parents=True, exist_ok=True)
             done = 0
             for name, spec in info["files"].items():
                 path = folder / name
                 if not _verified(path, spec):
+                    if is_offline_bundle():
+                        raise RuntimeError(f"离线版语音模型缺失或损坏（{size}/{name}），请重新完整解压离线包")
                     if os.environ.get("SIMULTRANS_OFFLINE") == "1":
                         raise RuntimeError(f"离线模式下缺少有效语音模型文件 {size}/{name}")
                     if shutil.disk_usage(folder).free < spec["size"]:
@@ -125,6 +131,8 @@ class ModelManager:
         return sum(p.stat().st_size for p in self.model_dir.rglob("*") if p.is_file()) / (1024 * 1024)
 
     def clear_cache(self, model_id=None):
+        if is_offline_bundle():
+            raise RuntimeError("无法删除离线版内置语音模型")
         # Remove only known cache entries. Never recursively delete a user-selected folder.
         with _LOCK:
             for name in ([self._size(model_id)] if model_id else _MODELS):

@@ -5,6 +5,7 @@ import queue
 import threading
 import time
 
+from . import is_offline_bundle
 from .asr_engine import create_asr_engine
 from .pipeline import MemoryMonitor, ModelLifecycleManager, PipelineMetrics, PipelineWorker
 from .resample import StreamingResampler
@@ -70,7 +71,8 @@ class _Speech(PipelineWorker):
         else:
             self.engine.load_model()
         if self.realtime and not self.owner.error:
-            self.owner.status("正在监听系统播放声音 · 等待语音")
+            prefix = "离线版 · " if is_offline_bundle() else ""
+            self.owner.status(prefix + "正在监听系统播放声音 · 等待语音")
 
     def on_start(self):
         # Never run network or model initialization on the GUI thread.

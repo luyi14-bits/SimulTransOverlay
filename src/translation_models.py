@@ -19,6 +19,8 @@ from typing import Callable, Optional
 
 import requests
 
+from . import is_offline_bundle
+
 logger = logging.getLogger(__name__)
 Progress = Optional[Callable[[str], None]]
 
@@ -155,6 +157,10 @@ def prepare_model(package: Package, progress: Progress = None) -> Path:
     for location in _locations(package):
         if _verified(location, package):
             return location
+    if is_offline_bundle():
+        raise TranslationModelError(
+            f"离线版翻译模型缺失或损坏（{package.name}），请重新完整解压离线包"
+        )
     if os.environ.get("SIMULTRANS_OFFLINE") == "1":
         raise TranslationModelError(
             f"离线模式下缺少完整的翻译模型 {package.name}，请预装到 {model_dir()}"

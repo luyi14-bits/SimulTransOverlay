@@ -36,7 +36,9 @@
 | 日 → 英 | Argos 1.1 | 按需下载。README 列有多方来源，未声明覆盖整包的统一许可。日 → 中经英语中转 |
 
 Silero 文件实测 SHA-256 为 `4cbf549b8326f60f80f2536d9eefeb450a9abe83365a098031c89719f1be17d2`。
-Whisper 和 Argos 权重独立缓存，默认根目录为 `%LOCALAPPDATA%\SimulTransOverlay\models`，可用 `SIMULTRANS_MODEL_DIR` 指定。Argos 的归档校验值与解包清单见[翻译模型管理模块](../src/translation_models.py)，上游 README 与 metadata.json 随模型保留。
+普通版的 Whisper 和 Argos 权重独立缓存，默认根目录为 `%LOCALAPPDATA%\SimulTransOverlay\models`，可用 `SIMULTRANS_MODEL_DIR` 指定。Argos 的归档校验值与解包清单见[翻译模型管理模块](../src/translation_models.py)，上游 README 与 metadata.json 随模型保留。
+
+离线版将 Whisper tiny 和三份 Argos 模型的 21 个校验文件写到程序旁的 `models`，另随包提供 Silero VAD、Whisper 的 MIT 许可文本。保留 Argos 原始 README 与 metadata.json。模型清单与复制校验见[离线打包脚本](../scripts/bundle_models.py)。
 
 ## 生成构建清单
 

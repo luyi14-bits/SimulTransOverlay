@@ -6,7 +6,11 @@ Windows 实时字幕浮窗 · 1.1.0 · [MITNC-1.0](LICENSE)
 
 ## 启动
 
-**已有 Windows 运行包**时，先完整解压 ZIP，保留同目录的 `_internal` 文件夹，双击 `SimulTransOverlay.exe`。在播放器里开始播放有对白的内容。首次使用需要联网获取模型，进度在字幕区显示。
+**离线版**的文件名以 `-Offline.zip` 结尾。完整解压，保留 `_internal`、`models` 和 `SimulTransOverlay.exe` 在同一目录，双击 EXE 即可开始。Whisper tiny、Silero VAD 和三套翻译模型均随包提供，首次启动无需联网。详见[离线版使用说明](docs/OFFLINE.md)。
+
+**普通版**请完整解压 ZIP，保留同目录的 `_internal` 文件夹，双击 `SimulTransOverlay.exe`。首次使用需要联网获取模型，进度在字幕区显示。
+
+两种版本都从用户选定的 Windows 播放设备读取声音。启动后请在播放器里播放带对白的内容。
 
 **从仓库运行**时，在 Windows x64 安装 64 位 CPython 3.12，然后在项目根目录打开 PowerShell。
 
@@ -16,7 +20,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe main.py
 ```
 
-首次启动不需要创建配置文件。默认 tiny 识别模型约 78 MB，首次英译中另需约 71 MB。日语转中文通过英语中转，还需下载约 117 MB 的日英模型。模型准备完成后可离线使用。模型来源和署名见[第三方声明](THIRD-PARTY-LICENSES.md)。
+首次启动不需要创建配置文件。普通版和源码运行时，默认 tiny 识别模型约 78 MB，首次英译中另需约 71 MB。日语转中文通过英语中转，还需下载约 117 MB 的日英模型。模型准备完成后可离线使用。模型来源和署名见[第三方声明](THIRD-PARTY-LICENSES.md)。
 
 ## 使用方法
 
@@ -28,7 +32,9 @@ py -3.12 -m venv .venv
 
 ## 首次安装和排障
 
-模型缓存在 `%LOCALAPPDATA%\SimulTransOverlay\models`。个人配置写入同级的 `config.yaml`，轮转日志放在 `logs`。可以用 `SIMULTRANS_MODEL_DIR` 指定模型根目录。若旧配置无法读取，先备份再移走该配置，重启即可使用默认值。
+普通版模型缓存在 `%LOCALAPPDATA%\SimulTransOverlay\models`。个人配置写入同级的 `config.yaml`，轮转日志放在 `logs`。可以用 `SIMULTRANS_MODEL_DIR` 指定模型根目录。若旧配置无法读取，先备份再移走该配置，重启即可使用默认值。
+
+离线版使用独立的 `%LOCALAPPDATA%\SimulTransOverlay-Offline` 存放设置与日志。模型始终从程序旁的 `models` 目录读取，缺失或损坏时请重新完整解压。
 
 在项目根目录运行下列命令。第一条查看播放设备，第二条仅统计回环帧数。没有收到音频帧时，确认播放器和字幕应用使用同一输出设备，并在有声音时再测。设备断开或更换后请重启。
 
@@ -53,6 +59,18 @@ py -3.12 -m venv .venv
 ```
 
 构建脚本生成完整目录、ZIP 和 SHA-256 文件。验收脚本需要 Windows SAPI 英语语音，直接将合成语音写入临时 WAV，无需扬声器播放。`--cold-start` 使用临时空缓存下载模型，随后离线验证。`--check-audio` 另行检查输出设备。需要运行真实模型的 pytest 用例时，先准备模型，再把 `SIMULTRANS_TEST_WAV` 指向清晰、简短的英语语音样本。未准备相应资源时相关用例会跳过。
+
+### 制作离线包
+
+在构建机上准备好 tiny 和三个 Argos 模型后，执行以下命令。准备模型阶段可能联网，离线打包脚本只读取已验证的本地文件。离线版用户无需执行这些命令。
+
+```powershell
+.\.venv\Scripts\python.exe -c "from src.model_manager import ModelManager; from src.translator import create_translator; ModelManager().download('tiny'); create_translator(source_lang='ja', target_lang='zh').prepare(); create_translator(source_lang='zh', target_lang='en').prepare()"
+.\build_release.ps1 -Offline
+.\.venv\Scripts\python.exe scripts\verify_release.py .\dist\SimulTransOverlay-1.1.0-Windows-x64-Offline.zip --offline-bundle --check-audio
+```
+
+验收脚本在中文路径下解压，使用空用户目录和本地拒绝代理检查首次启动、翻译方向、模型缺失行为以及是否发生 HTTP 连接尝试。离线版不会覆盖普通版构建产物。
 
 [测试记录](docs/acceptance-report.md) · [项目状态](PIPELINE_KANBAN.md) · [依赖清单](docs/SBOM.md) · [更新记录](CHANGELOG.md)
 

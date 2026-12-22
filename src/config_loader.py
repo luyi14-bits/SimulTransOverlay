@@ -7,6 +7,7 @@ import tempfile
 
 import yaml
 
+from . import is_offline_bundle
 from .model_manager import data_dir
 
 
@@ -45,6 +46,8 @@ def _normalize(data):
         raise ValueError("无法识别语音模型精度设置")
     if asr["model"] not in ("tiny", "base", "small", "medium"):
         raise ValueError("语音模型请选择 tiny、base、small 或 medium")
+    if is_offline_bundle() and asr["model"] != "tiny":
+        raise ValueError("离线版仅内置 tiny 识别模型，请将配置中的 asr.model 设置为 tiny")
     if asr["device"] not in ("auto", "cpu", "cuda"):
         raise ValueError("设备请选择 auto、cpu 或 cuda")
     if asr["language"] not in ("auto", "zh", "en", "ja"):

@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QSizePolicy, QSlider, QSpinBox, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from . import __version__
+from . import __version__, is_offline_bundle
 from .subtitle_overlay import THEMES
 
 _MODELS = ("tiny", "base", "small", "medium")
@@ -142,12 +142,19 @@ class ControlPanel(QDialog):
         form = self._page("语音识别")
         asr = self._config.get("asr", {})
         self.lang_combo = _combo(_LANGUAGES, asr.get("language", "auto"))
-        self.model_combo = _combo({m: m for m in _MODELS}, asr.get("model", "tiny"))
+        if is_offline_bundle():
+            self.model_combo = _combo({"tiny": "tiny（已内置）"}, "tiny")
+            self.model_combo.setEnabled(False)
+        else:
+            self.model_combo = _combo({m: m for m in _MODELS}, asr.get("model", "tiny"))
         self.device_type_combo = _combo(_DEVICES, asr.get("device", "cpu"))
         form.addRow("原声语言", self.lang_combo)
         form.addRow("Whisper 模型", self.model_combo)
         form.addRow("计算设备", self.device_type_combo)
-        form.addRow(_note("语种固定时可直接指定原声语言。初次使用建议选择 tiny 和 CPU，较大的模型需要更多内存。"))
+        if is_offline_bundle():
+            form.addRow(_note("离线版已内置识别和翻译模型，无需联网。原声语种固定时，可手动指定以减少误判。"))
+        else:
+            form.addRow(_note("语种固定时可直接指定原声语言。初次使用建议选择 tiny 和 CPU，较大的模型需要更多内存。"))
 
     def _translation(self):
         form = self._page("翻译")
@@ -187,7 +194,8 @@ class ControlPanel(QDialog):
 
     def _about(self):
         form = self._page("关于")
-        form.addRow(QLabel(f"SimulTransOverlay   {__version__}   ·   MITNC-1.0"))
+        edition = " 离线版" if is_offline_bundle() else ""
+        form.addRow(QLabel(f"SimulTransOverlay{edition}   {__version__}   ·   MITNC-1.0"))
         form.addRow(_note("拖动字幕上方的手柄可移动窗口。Windows 快捷键可用时，Ctrl + Shift + T 显示或隐藏字幕，Ctrl + Shift + Q 退出。"))
         diagnostics = QPushButton("导出诊断信息")
         diagnostics.clicked.connect(self._export_diagnostics)

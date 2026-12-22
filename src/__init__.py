@@ -25,6 +25,12 @@ def _load_cpp_runtime():
 
 _CPP_RUNTIME = _load_cpp_runtime()
 
+
+def is_offline_bundle() -> bool:
+    """Distinguish the standalone build from a standard run with --offline."""
+    return getattr(sys, "_simultrans_offline_bundle", False)
+
+
 __version__ = "1.1.0"
 
 _GROUPS = {

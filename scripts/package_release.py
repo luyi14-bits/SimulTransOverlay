@@ -1,23 +1,38 @@
-"""Create and verify a Windows onedir archive. Never include user model caches."""
+"""Build the standard package or an offline archive with verified, allowlisted models."""
+import argparse
 import hashlib
 from pathlib import Path
-import sys
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
-def package(folder: Path, version: str) -> Path:
+def package(folder: Path, version: str, *, offline: bool = False) -> Path:
     folder = folder.resolve(strict=True)
     required = {"SimulTransOverlay.exe", "_internal", "LICENSE", "README.md",
                 "THIRD-PARTY-LICENSES.md", "third-party"}
+    if offline:
+        if __package__:
+            from .bundle_models import verify_bundle
+        else:
+            from bundle_models import verify_bundle
+        required.add("models")
+        verify_bundle(folder)
     if {p.name for p in folder.iterdir()} != required:
         raise RuntimeError("Unexpected onedir contents. Build from a clean checkout.")
-    path = folder.parent / f"SimulTransOverlay-{version}-Windows-x64.zip"
+    edition = "-Offline" if offline else ""
+    root = "SimulTransOverlay" + edition
+    if folder.name != root:
+        raise RuntimeError(f"Expected the {root} build directory")
+    path = folder.parent / f"SimulTransOverlay-{version}-Windows-x64{edition}.zip"
     temporary = path.with_suffix(".zip.tmp")
     try:
         with ZipFile(temporary, "w", compression=ZIP_DEFLATED, compresslevel=3) as output:
             for item in sorted(folder.rglob("*")):
+                if item.is_symlink() or item.is_junction():
+                    raise RuntimeError(f"Unexpected link {item.name}")
                 if item.is_file():
-                    if item.name in ("config.yaml", "model.bin") or item.suffix in (".wav", ".log"):
+                    in_bundle = offline and item.is_relative_to(folder / "models")
+                    if (item.name == "config.yaml" or item.suffix in (".wav", ".log", ".argosmodel")
+                            or (item.name == "model.bin" and not in_bundle)):
                         raise RuntimeError(f"Unexpected local file {item.name}")
                     output.write(item, item.relative_to(folder.parent))
         with ZipFile(temporary) as check:
@@ -34,4 +49,9 @@ def package(folder: Path, version: str) -> Path:
 
 
 if __name__ == "__main__":
-    print(package(Path(sys.argv[1]), sys.argv[2]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("version")
+    parser.add_argument("--offline", action="store_true")
+    args = parser.parse_args()
+    print(package(args.folder, args.version, offline=args.offline))

@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$Python = (Join-Path $PSScriptRoot '.venv\Scripts\python.exe'),
-    [switch]$SkipZip
+    [switch]$SkipZip,
+    [switch]$Offline
 )
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -13,10 +14,11 @@ function Invoke-ProjectPython {
 Invoke-ProjectPython -m pip check
 $qt = Invoke-ProjectPython -c "import pathlib, PySide6; print(pathlib.Path(PySide6.__file__).parent)"
 $version = Invoke-ProjectPython -c "import src; print(src.__version__)"
-$bundle = Join-Path $PSScriptRoot 'dist\SimulTransOverlay'
+$name = if ($Offline) { 'SimulTransOverlay-Offline' } else { 'SimulTransOverlay' }
+$bundle = Join-Path $PSScriptRoot "dist\$name"
 $flags = @(
     '--clean', '--noconfirm', '--onedir', '--windowed', '--noupx',
-    '--name', 'SimulTransOverlay',
+    '--name', $name,
     '--add-data', 'src/asr_models.json:src',
     '--collect-data', 'faster_whisper',
     '--collect-binaries', 'ctranslate2',
@@ -27,6 +29,9 @@ $flags = @(
     '--exclude-module', 'onnxruntime.quantization', '--exclude-module', 'onnxruntime.transformers',
     '--exclude-module', 'funasr', '--exclude-module', 'pytest'
 )
+if ($Offline) {
+    $flags += @('--runtime-hook', (Join-Path $PSScriptRoot 'scripts\offline_runtime.py'))
+}
 foreach ($dll in 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
     $flags += @('--add-binary', ((Join-Path $qt $dll) + ':.'))
 }
@@ -37,9 +42,22 @@ if (Test-Path -LiteralPath $denyList -PathType Leaf) {
     $flags += @('--add-data', ($denyList + ':.'))
 }
 Invoke-ProjectPython -m PyInstaller @flags main.py
-Copy-Item -LiteralPath 'LICENSE','README.md','THIRD-PARTY-LICENSES.md' -Destination $bundle
+$packageOptions = @()
+if ($Offline) {
+    Rename-Item -LiteralPath (Join-Path $bundle "$name.exe") -NewName 'SimulTransOverlay.exe'
+    Invoke-ProjectPython scripts/bundle_models.py $bundle
+    Copy-Item -LiteralPath 'docs/OFFLINE.md' -Destination (Join-Path $bundle 'README.md')
+    $packageOptions += '--offline'
+} else {
+    Copy-Item -LiteralPath 'README.md' -Destination $bundle
+}
+Copy-Item -LiteralPath 'LICENSE','THIRD-PARTY-LICENSES.md' -Destination $bundle
 Invoke-ProjectPython scripts/collect_notices.py (Join-Path $bundle 'third-party')
+Copy-Item -LiteralPath 'scripts/third_party_notices/silero-vad-MIT.txt' -Destination (Join-Path $bundle 'third-party')
+if ($Offline) {
+    Copy-Item -LiteralPath 'scripts/third_party_notices/whisper-MIT.txt' -Destination (Join-Path $bundle 'third-party')
+}
 if (-not $SkipZip) {
-    Invoke-ProjectPython scripts/package_release.py $bundle $version
+    Invoke-ProjectPython scripts/package_release.py $bundle $version @packageOptions
 }
 Write-Host "Ready: $bundle\SimulTransOverlay.exe"
